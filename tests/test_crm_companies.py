@@ -137,8 +137,9 @@ def name_field(scope):
 
 
 def vat_field(scope):
-    # с 08.11 плейсхолдер «IDNO, 13 цифр — остальное из госреестра» — берём по подписи
-    return scope.get_by_text("ИНН / VAT (фискальный код)", exact=True).locator("xpath=following-sibling::input[1]")
+    # Берём по подписи, а подпись — по неизменной части «(фискальный код)»: до 30.11 «ИНН / VAT (фискальный код)»,
+    # теперь «IDNO (фискальный код)» (+ переключатель «Тип стороны» юр./физ. лицо, по умолчанию юр.)
+    return scope.locator("label").filter(has_text="(фискальный код)").locator("xpath=following-sibling::input[1]")
 
 
 def card(page: Page):
