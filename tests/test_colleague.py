@@ -93,9 +93,12 @@ def set_role(page: Page, email: str, label: str):
     index = next(i for i, text in enumerate(rows.all_inner_texts()) if email in text)
     line = rows.nth(index)
     line.get_by_role("button", name="Редактировать").click()
-    line.locator("select").select_option(label=label)
+    # с ~30.11 роль — кастомный listbox, а в строке правки есть вторая выпадашка «Кто замещает»:
+    # голый locator("select") ловил обе — берём кнопку под подписью «Роль»
+    line.locator("label:text-is('Роль') + button[aria-haspopup=listbox]").click()
+    page.get_by_role("option", name=label, exact=True).click()
     with page.expect_response(lambda r: re.search(rf"{USERS}/\d+$", r.url) and r.request.method == "PUT") as saved:
-        line.get_by_role("button", name="Сохранить").click()
+        line.get_by_role("button", name="Сохранить", exact=True).click()  # рядом «Сохранить отметку» (отсутствие)
     assert saved.value.ok, saved.value.text()
     return saved.value.request.post_data_json
 

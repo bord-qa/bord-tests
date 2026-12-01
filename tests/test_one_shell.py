@@ -98,6 +98,11 @@ def top_items(page: Page):
     return top_nav(page).locator(":scope > a, :scope > button")
 
 
+def section_tab(page: Page, title: str):
+    """Раздел верхней панели по названию — кнопка или ссылка: с 30.11 разделы стали <a>, до того были <button>."""
+    return top_items(page).filter(has_text=label(title))
+
+
 def subnav(page: Page):
     """Подменю раздела — строка под верхней панелью."""
     return page.locator("nav[aria-label='Меню'] + div")
@@ -174,7 +179,7 @@ def test_top_sections_match_api(one: Page):
 def test_section_opens_first_item_and_subnav(one: Page):
     open_one(one)
     for section in shell(one)["sections"]:
-        top_nav(one).get_by_role("button", name=label(section["title"])).click()
+        section_tab(one, section["title"]).click()
         first = section["items"][0]
         expect(one, section["key"]).to_have_url(re.compile(rf"^{re.escape(one_url(first))}(\?|$)"), timeout=20_000)
         want = expected_subnav(section)
@@ -196,7 +201,7 @@ def test_group_menus_match_api(one: Page):
         groups = [g for tag, g in expected_subnav(section) if tag == "button"]
         if not groups:
             continue
-        top_nav(one).get_by_role("button", name=label(section["title"])).click()
+        section_tab(one, section["title"]).click()
         for group in groups:
             button = subnav(one).get_by_role("button", name=label(group))
             button.click()
@@ -210,7 +215,7 @@ def test_group_menus_match_api(one: Page):
     assert clicked, "в разделах нет ни одной группы — проверять нечего"
     section, group = clicked
     item = next(i for i in section["items"] if i["group"] == group)
-    top_nav(one).get_by_role("button", name=label(section["title"])).click()
+    section_tab(one, section["title"]).click()
     subnav(one).get_by_role("button", name=label(group)).click()
     one.get_by_role("menu").get_by_role("menuitem", name=label(item["title"])).click()
     expect_system_open(one, item)

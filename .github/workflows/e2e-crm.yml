@@ -34,8 +34,9 @@ jobs:
   e2e-crm:
     # не ubuntu-latest: с 19.10.2026 это Ubuntu 26.04, а Playwright 1.50 там не ставит chromium
     runs-on: ubuntu-24.04
-    # Локально CRM идёт ~15 мин; 40 — запас на медленную сеть, ретраи и 429 API CRM.
-    timeout-minutes: 40
+    # Локально CRM идёт ~15 мин; ночью ~35. 40 не хватало, когда падения с таймаутами 30 с
+    # перезапускаются (28–30.11: джоб отменён, отчёта нет вовсе) — 60, как у HRM.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout

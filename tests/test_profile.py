@@ -9,6 +9,8 @@
   Неверный текущий → 401, на экране текст сервера «Invalid current password»
   (по-английски — вынесено юзеру как находка). Успех → «Пароль обновлён».
 """
+import re
+
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -69,7 +71,9 @@ def test_my_info_matches_account(profile: Page, qa_user):
     expect(info.locator("div", has=profile.locator("dt", has_text="Имя")).locator("dd")).to_have_text(user["telegram_first_name"])
     expect(info.locator("div", has=profile.locator("dt", has_text="Роль")).locator("dd")).to_have_text("Владелец")
     tg = user.get("telegram_username")
-    expect(info.locator("div", has=profile.locator("dt", has_text="Telegram")).locator("dd")).to_have_text(f"@{tg}" if tg else "—")
+    # без Telegram с 30.11 вместо «—» поясняют: «не привязан — уведомления в Telegram не придут»
+    expect(info.locator("div", has=profile.locator("dt", has_text="Telegram")).locator("dd")).to_have_text(
+        f"@{tg}" if tg else re.compile(r"^(—|не привязан( .*)?)$"))  # без \b: в JS он не видит границ кириллицы
 
 
 # Кейс: «Мои системы» совпадают с API

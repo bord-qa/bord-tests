@@ -4,8 +4,9 @@
 - форма шлёт POST /api/admin/auth/email/login {email, password};
   успех → 200, неверные данные (и пароль, и несуществующий email) → 401
   с одним и тем же текстом «Неверный логин или пароль»;
-- токен ложится в localStorage `admin_token` (рядом admin_user, admin_orgs,
-  admin_current_org, admin_enabled_modules);
+- сессия: до ~28.11.2026 — токен в localStorage `admin_token`, с 28.11 — httpOnly-кука
+  `bord_session` + `bord_csrf` (подробно в helpers/api.py); в localStorage остались
+  admin_user, admin_orgs, admin_current_org, admin_enabled_modules;
 - для остальных систем (crm.bord.one и т.д.) ставится SSO-кука `bord_sso`
   на .bord.one — по ней система получает свой вход через /api/admin/sso/exchange.
 """
@@ -94,5 +95,7 @@ def login(page: Page, user: dict):
     settle(page)
 
 
-def has_token(page: Page) -> bool:
-    return page.evaluate("() => !!localStorage.getItem('admin_token')")
+def has_session(page: Page) -> bool:
+    """Вошла ли страница: API отвечает 200 (не важно, токен в localStorage или кука)."""
+    from helpers.api import has_session as _has_session
+    return _has_session(page)

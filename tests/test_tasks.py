@@ -168,10 +168,14 @@ def test_create_task_via_form(tasks: Page):
         form.get_by_role("button", name="Поставить").click()
 
     assert created.value.status == 201, created.value.text()
-    assert created.value.request.post_data_json == {
+    # Сверяем только то, что ввели в форму: новые поля формы (30.11 — repeat_mode/repeat_until/…)
+    # не должны ронять тест, а потерянное или искажённое наше поле — должно.
+    sent = created.value.request.post_data_json
+    expected = {
         "title": name, "description": "подробности автотеста", "priority": "high", "direction": "finance",
-        "assignee_id": me(tasks)["id"], "due_on": yesterday.isoformat(), "repeat_rule": None, "repeat_every": 1,
+        "assignee_id": me(tasks)["id"], "due_on": yesterday.isoformat(), "repeat_rule": None,
     }
+    assert {k: sent.get(k) for k in expected} == expected, sent
     saved = created.value.json()
     assert saved["status"] == "open" and saved["is_overdue"] is True
     expect(form).to_have_count(0)

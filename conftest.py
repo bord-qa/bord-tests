@@ -37,13 +37,31 @@ def qa_user() -> dict:
     return user
 
 
+def _require_api_session(page):
+    """Вход прошёл, а API нас не узнаёт → остановить весь прогон одной причиной.
+
+    28–30.11.2026 BORD перевёл сессию из localStorage в куку, и каждый тест с auth_page падал
+    по отдельности: ~270 красных за 30 мин, отчёт выглядел как развал всего продукта.
+    Такой слом — один на всех, его чинят в helpers/api.py, а не в каждом тесте.
+    """
+    from helpers.api import has_session
+    if not has_session(page):
+        pytest.exit(
+            "ВХОД В API СЛОМАН: форма входа прошла, но /api/subscription не отвечает 200 "
+            "ни с Bearer из localStorage, ни с кукой bord_session. Похоже, BORD сменил способ "
+            "авторизации — смотреть helpers/api.py (auth_headers), а не отдельные тесты.",
+            returncode=3,
+        )
+
+
 @pytest.fixture(scope="session")
 def auth_state(browser, base_url, qa_user, tmp_path_factory, browser_context_args):
-    """Вход один раз на прогон: сохранённая сессия (localStorage + кука bord_sso)."""
+    """Вход один раз на прогон: сохранённая сессия (куки bord_session/bord_csrf/bord_sso + localStorage)."""
     ctx = browser.new_context(**browser_context_args)
     classic_view(ctx)
     page = ctx.new_page()
     login(page, qa_user)
+    _require_api_session(page)
     path = tmp_path_factory.mktemp("auth") / "state.json"
     ctx.storage_state(path=str(path))
     ctx.close()

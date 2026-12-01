@@ -45,7 +45,10 @@ def test_list_matches_api(requests_page):
     for label, n in by_status.items():
         expect(main.get_by_role("button", name=re.compile(rf"^{re.escape(label)}\s*{n}$")), label).to_be_visible()
     for i in items[:10]:
-        row = main.locator("tbody tr").filter(has_text=f"№{i['request_number']}")
+        # с 30.11 запрос «Передано ответственному за клиента» идёт без номера (request_number null) —
+        # такую строку узнаём по названию целиком (начала названий у тестовых запросов совпадают)
+        key = f"№{i['request_number']}" if i["request_number"] else i["title"]
+        row = main.locator("tbody tr").filter(has_text=key)
         expect(row, str(i["id"])).to_have_count(1)
         expect(row).to_contain_text(i["kind_label"])
         expect(row).to_contain_text(i["status_label"])

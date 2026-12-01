@@ -80,7 +80,8 @@ def test_systems_placed_as_in_api(start: Page, org_map, modules):
         section = start.locator(f"section[data-slot='{slot['key']}']")
         assert sorted(tile_names(section)) == expected, f"функция «{slot['name']}»"
         if not expected:
-            expect(section.get_by_text("Нет систем")).to_be_visible()
+            # пустая ячейка — «Нет систем»; пустое «Управление» с 30.11 — узкая полоса «… · систем пока нет»
+            expect(section.get_by_text(re.compile(r"Нет систем|систем пока нет"))).to_be_visible()
 
 
 # Кейс: У каждого подключённого модуля есть плитка со ссылкой
@@ -106,10 +107,17 @@ def test_section_tab_title(auth_page: Page, path, title):
 
 # Кейс: Внутренняя плитка открывает раздел
 def test_internal_tile_opens_section(start: Page, org_map):
-    start.locator("section[data-slot] a[href='/admin/tasks']").click()
+    # Не жёстко «Задачи»: с 30.11 модуля tasks нет в /api/modules и его плитка с карты ушла.
+    # Берём любую внутреннюю (/admin/…) плитку, какая есть на карте.
+    tiles = start.locator("section[data-slot] a[href^='/admin']")
+    expect(tiles.first, "на карте нет ни одной внутренней плитки").to_be_visible()
+    tile = tiles.first
+    href = tile.get_attribute("href")
+    name = tile.locator("p.font-semibold").get_attribute("title")
+    tile.click()
 
-    expect(start).to_have_url(re.compile(r"/admin/tasks$"))
-    expect(start.locator("header").first).to_contain_text("Задачи")
+    expect(start).to_have_url(re.compile(rf"{re.escape(href)}$"))
+    expect(start.locator("header").first).to_contain_text(name)
 
 
 # Кейс: «Настроить» предлагает все шаблоны

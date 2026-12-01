@@ -24,9 +24,13 @@ def hub(auth_page: Page) -> tuple[Page, dict]:
     with auth_page.expect_response(lambda r: r.url.endswith("/api/admin/shell/integrations")) as resp:
         auth_page.goto("/admin/integrations")
     assert resp.value.ok, resp.value.status
-    expect(auth_page.locator("main")).to_contain_text("Все интеграции BORD", timeout=20_000)
+    data = resp.value.json()
+    # Ждём данные, а не вступительный текст: фраза «Все интеграции BORD…» ушла 30.11, сверху
+    # теперь плашка «Не работает связей: N» — страница загружена, когда видна первая группа из API.
+    assert data.get("groups"), data
+    expect(auth_page.locator("main").get_by_text(data["groups"][0]["title"], exact=True)).to_be_visible(timeout=20_000)
     settle(auth_page)
-    return auth_page, resp.value.json()
+    return auth_page, data
 
 
 def card(page: Page, title: str):

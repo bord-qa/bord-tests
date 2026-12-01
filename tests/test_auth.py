@@ -9,7 +9,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from helpers.auth import LOGIN_API, LoginForm, has_token, login, logout_button
+from helpers.auth import LOGIN_API, LoginForm, has_session, login, logout_button
 
 pytestmark = pytest.mark.requires_auth
 
@@ -21,7 +21,7 @@ def test_login_success(page: Page, qa_user):
 
     expect(page).to_have_title(re.compile("Стартовая страница"))
     expect(page.get_by_title(re.compile(f"Организация: {qa_user['org']}"))).to_be_visible()
-    assert has_token(page), "после входа нет admin_token в localStorage"
+    assert has_session(page), "после входа API не признаёт сессию"
 
 
 # Кейс: Неверный пароль — ошибка, вход не выполнен
@@ -33,7 +33,7 @@ def test_login_wrong_password(page: Page, qa_user):
     assert resp.value.status == 401
     expect(form.error).to_be_visible()
     expect(form.heading).to_be_visible()
-    assert not has_token(page)
+    assert not has_session(page)
 
 
 # Кейс: Неизвестный email — та же ошибка, что и при неверном пароле
@@ -46,7 +46,7 @@ def test_login_unknown_email_same_error(page: Page):
 
     assert resp.value.status == 401
     expect(form.error).to_be_visible()
-    assert not has_token(page)
+    assert not has_session(page)
 
 
 # Кейс: Пустые поля — форма не отправляется
@@ -93,7 +93,7 @@ def test_logout(page: Page, qa_user):
     logout_button(page).click()
 
     expect(LoginForm(page).heading).to_be_visible()
-    assert not has_token(page)
+    assert not has_session(page)
     page.goto("/admin/tasks")
     expect(LoginForm(page).heading).to_be_visible()
 
