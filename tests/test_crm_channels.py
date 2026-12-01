@@ -14,7 +14,12 @@
 - ответ: «Введите сообщение...» + «Отправить» → POST …/messages; «Закрыть» →
   «Диалог закрыт. Откройте заново…», на панели справа «Открыть» и «В архив»;
 - у ответа оператора в webchat статус «не доставлено», хотя посетитель его получает —
-  bord-20.
+  bord-20;
+- с 30.11.2026 антибот: диалог посетителя из headless-браузера (HeadlessChrome в User-Agent —
+  наш Visitor ходит запросами того же браузера) через ~0,4 с уходит в архив прочитанным, и так —
+  после каждого его сообщения. Обходить фильтр подменой User-Agent не стали (решение юзера 01.12):
+  антибот проверяет test_headless_visitor_archived, а сценарии оператора идут на диалоге,
+  восстановленном POST …/reopen (live_dialog), «непрочитанное» — через POST …/mark-unread.
 
 Плагин включается на время блока. Канал создаётся на блок и удаляется после него.
 """
@@ -82,6 +87,34 @@ def conversation(page: Page, dialog_id: int) -> dict:
     return crm_get(page, f"/channels/conversations/{dialog_id}").json()
 
 
+def wait_status(page: Page, dialog_id: int, status: str, timeout_s: float = 10) -> dict:
+    """Статус диалога меняется на сервере асинхронно (антибот — через ~0,4 с) — ждём, а не читаем раз."""
+    for _ in range(int(timeout_s * 2)):
+        saved = conversation(page, dialog_id)
+        if saved["status"] == status:
+            return saved
+        page.wait_for_timeout(500)
+    return saved
+
+
+def live_dialog(page: Page, visitor: "Visitor", text: str | None = None, unread: bool = False) -> dict:
+    """Сообщение посетителя → диалог, с которым работает оператор.
+
+    Антибот архивирует диалог headless-посетителя (см. докстринг модуля); дожидаемся этого,
+    чтобы архивация не догнала наш reopen, и восстанавливаем, как оператор кнопкой «Восстановить».
+    unread=True — вернуть «непрочитанное» (антибот помечает прочитанным).
+    """
+    sent = visitor.say(text or f"{QA_PREFIX} {tag()}")
+    dialog_id = sent["dialog_id"]
+    if wait_status(page, dialog_id, "archived")["status"] == "archived":
+        assert crm_post(page, f"/channels/conversations/{dialog_id}/reopen", {}).ok
+    if unread:
+        assert crm_post(page, "/channels/conversations/mark-unread", {"conversation_ids": [dialog_id]}).ok
+    saved = conversation(page, dialog_id)
+    assert saved["status"] == "open", saved["status"]
+    return sent
+
+
 @pytest.fixture
 def chat(auth_page: Page, channel: dict):
     open_crm(auth_page, PAGE)
@@ -147,11 +180,30 @@ def test_dialog_starts_with_first_message(chat: Page, channel: dict):
     assert conversation(chat, sent["dialog_id"])["contact_name"] == visitor.name
 
 
-# Кейс: Сообщение посетителя видно в «Все переписки» как непрочитанное
+# Кейс: Посетитель из headless-браузера — диалог сразу в архиве и прочитан (антибот), «Восстановить» открывает
+def test_headless_visitor_archived(chat: Page, channel: dict):
+    visitor = Visitor(chat, channel)
+    sent = visitor.say(f"{QA_PREFIX} {tag()}")
+
+    saved = wait_status(chat, sent["dialog_id"], "archived")
+    assert (saved["status"], saved["unread_count"], saved["is_read"]) == ("archived", 0, True), saved["status"]
+    assert "HeadlessChrome" in saved["meta"]["user_agent"]
+
+    open_dialog(chat, sent["dialog_id"])
+    expect(chat.get_by_text("Диалог в архиве. Восстановите")).to_be_visible(timeout=20_000)
+    expect(composer(chat)).to_have_count(0)
+    with chat.expect_response(lambda r: f"/conversations/{sent['dialog_id']}/reopen" in r.url) as resp:
+        screen_button(chat, "Восстановить", exact=True).click()
+    assert resp.value.ok, resp.value.text()
+    expect(composer(chat)).to_be_visible(timeout=20_000)
+    assert conversation(chat, sent["dialog_id"])["status"] == "open"
+
+
+# Кейс: Непрочитанный диалог виден в «Все переписки» с текстом посетителя и каналом
 def test_message_appears_unread(chat: Page, channel: dict):
     visitor = Visitor(chat, channel)
     text = f"{QA_PREFIX} {tag()}"
-    sent = visitor.say(text)
+    sent = live_dialog(chat, visitor, text, unread=True)
 
     chat.reload()
     line = dialog(chat, visitor.name)
@@ -164,7 +216,7 @@ def test_message_appears_unread(chat: Page, channel: dict):
 # Кейс: Открытие диалога сбрасывает непрочитанное
 def test_open_marks_read(chat: Page, channel: dict):
     visitor = Visitor(chat, channel)
-    sent = visitor.say(f"{QA_PREFIX} {tag()}")
+    sent = live_dialog(chat, visitor, unread=True)
 
     chat.reload()
     dialog(chat, visitor.name).click()
@@ -178,7 +230,7 @@ def test_open_marks_read(chat: Page, channel: dict):
 # Кейс: Ответ оператора доходит до посетителя
 def test_reply_reaches_visitor(chat: Page, channel: dict):
     visitor = Visitor(chat, channel)
-    sent = visitor.say(f"{QA_PREFIX} {tag()}")
+    sent = live_dialog(chat, visitor)
     reply = f"{QA_PREFIX} ответ {tag()}"
     open_dialog(chat, sent["dialog_id"])
 
@@ -194,7 +246,7 @@ def test_reply_reaches_visitor(chat: Page, channel: dict):
 # Кейс: Дошедший ответ не помечается «не доставлено»
 def test_reply_not_marked_failed(chat: Page, channel: dict):
     visitor = Visitor(chat, channel)
-    sent = visitor.say(f"{QA_PREFIX} {tag()}")
+    sent = live_dialog(chat, visitor)
     open_dialog(chat, sent["dialog_id"])
 
     send_reply(chat, sent["dialog_id"], f"{QA_PREFIX} ответ {tag()}")
@@ -206,7 +258,7 @@ def test_reply_not_marked_failed(chat: Page, channel: dict):
 # Кейс: Закрыть и открыть диалог заново
 def test_close_and_reopen(chat: Page, channel: dict):
     visitor = Visitor(chat, channel)
-    sent = visitor.say(f"{QA_PREFIX} {tag()}")
+    sent = live_dialog(chat, visitor)
     open_dialog(chat, sent["dialog_id"])
     expect(composer(chat)).to_be_visible(timeout=20_000)
 
@@ -227,7 +279,7 @@ def test_close_and_reopen(chat: Page, channel: dict):
 # Кейс: Закрытый диалог уходит в архив и виден на вкладке «Архив»
 def test_archive_dialog(chat: Page, channel: dict):
     visitor = Visitor(chat, channel)
-    sent = visitor.say(f"{QA_PREFIX} {tag()}")
+    sent = live_dialog(chat, visitor)
     assert crm_post(chat, f"/channels/conversations/{sent['dialog_id']}/close", {}).ok
     open_dialog(chat, sent["dialog_id"])
 
@@ -244,8 +296,8 @@ def test_archive_dialog(chat: Page, channel: dict):
 # Кейс: Вкладки и «Без ответа» разделяют диалоги
 def test_tabs_filter(chat: Page, channel: dict):
     waiting, closed = Visitor(chat, channel), Visitor(chat, channel)
-    waiting.say(f"{QA_PREFIX} {tag()}")
-    done = closed.say(f"{QA_PREFIX} {tag()}")
+    live_dialog(chat, waiting)
+    done = live_dialog(chat, closed)
     assert crm_post(chat, f"/channels/conversations/{done['dialog_id']}/close", {}).ok
     chat.reload()
     main = chat.locator("main")
@@ -263,8 +315,8 @@ def test_tabs_filter(chat: Page, channel: dict):
 def test_search(chat: Page, channel: dict):
     target, other = Visitor(chat, channel), Visitor(chat, channel)
     mark = tag()
-    target.say(f"{QA_PREFIX} поиск {mark}")
-    other.say(f"{QA_PREFIX} {tag()}")
+    live_dialog(chat, target, f"{QA_PREFIX} поиск {mark}")
+    live_dialog(chat, other)
     chat.reload()
     expect(dialog(chat, target.name)).to_be_visible(timeout=20_000)
 
@@ -315,7 +367,7 @@ def test_inactive_channel(chat: Page):
 # Кейс: «Входящие» показывают новое сообщение и фильтр непрочитанных
 def test_inbox_shows_message(chat: Page, channel: dict):
     visitor = Visitor(chat, channel)
-    visitor.say(f"{QA_PREFIX} {tag()}")
+    live_dialog(chat, visitor, unread=True)
 
     chat.goto(f"{CRM}/admin/crm/inbox")
 
@@ -328,7 +380,7 @@ def test_deal_from_dialog(chat: Page, channel: dict):
     person = crm_post(chat, "/contacts/", {"first_name": f"{QA_PREFIX} {tag()}",
                                            "phone": "+3736" + "".join(random.choices("0123456789", k=7))}).json()
     visitor = Visitor(chat, channel)
-    sent = visitor.say(f"{QA_PREFIX} {tag()}")
+    sent = live_dialog(chat, visitor)
     deal_id = None
     try:
         open_dialog(chat, sent["dialog_id"])
