@@ -77,9 +77,12 @@ def test_plugin_off_explains(fx_page: Page, plugin):
 def test_list_matches_api(fx_page: Page, contracts_on):
     api = open_contracts(fx_page)
     main = fx_page.locator("main")
-    docs = sum(c["documents_count"] for c in api)
-    expect(main).to_contain_text(f"Договоров: {len(api)}, документов к ним: {docs}")
-    expect(main).to_contain_text(f"с нарушениями: {sum(has_warnings(c) for c in api)}")
+    # Сводка (с 30.11, формула из бандла страницы): «Договоров» — записи верхнего уровня (depth 0),
+    # «документов к ним» — вложенные акты/допсоглашения (depth ≥ 1), «с нарушениями» — warnings > 0.
+    # Таблица по-прежнему показывает все записи ответа.
+    top = sum(c["depth"] == 0 for c in api)
+    expect(main).to_contain_text(f"Договоров: {top}, документов к ним: {len(api) - top}")
+    expect(main).to_contain_text(f"с нарушениями: {sum(c['warnings'] > 0 for c in api)}")
     if not api:
         return
     rows = main.locator("tbody tr")
@@ -93,7 +96,7 @@ def test_list_matches_api(fx_page: Page, contracts_on):
         expect(row).to_contain_text(c["role_label"])
         if c["deleted"]:
             expect(row).to_contain_text("Удалён в «Договорах»")
-        if c["counterparty_id"] is None:
+        if c["counterparty_id"] is None and c["depth"] == 0:  # у вложенных актов/допсоглашений подсказки нет
             expect(row).to_contain_text("нет среди контрагентов")
 
 

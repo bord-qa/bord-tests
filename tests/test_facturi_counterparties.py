@@ -18,6 +18,9 @@
   «Совпало имя» (только предложение). Слияние ничего не удаляет: дубль неактивен с
   merged_into; на его карточке «Карточка слита в #<id>» и «Расслить» (окно «Вернуть
   карточку из слияния?» → «Да»). «Слить все по ИДНО» не жмём — сольёт и чужие дубли.
+- с 30.11 дубль по ИНН не заводится: POST с уже занятым tax_id → 200, `already_existed: true` и
+  та же карточка (правка ИНН на занятый тоже дубля не даёт). Слияние/«Расслить» проверяем на
+  группе «Совпало имя» — у неё теперь тоже радио «останется» и «Слить».
 
 Удаления у контрагентов нет (ни в API, ни на экране) — тесты прячут свои карточки
 через PUT is_active=false, «QA Autotest …» копятся неактивными. API принимает пустое
@@ -56,11 +59,11 @@ def made(fx_page: Page):
 
     create.ids = ids
     yield create
-    # «Дубли» показывают и неактивные карточки — свои пары с одним ИНН сливаем,
+    # «Дубли» показывают и неактивные карточки — свои пары (по ИНН или по имени) сливаем,
     # иначе каждая висела бы там группой после прогона
     dups = fx_get(fx_page, "/counterparties/duplicates")
     if dups.ok:
-        for group in dups.json()["idno"]:
+        for group in dups.json()["idno"] + dups.json()["name"]:
             members = [m["id"] for m in group["members"]]
             if len(members) > 1 and set(members) <= set(ids):
                 fx_post(fx_page, "/counterparties/merge", {"survivor_id": members[0], "duplicate_ids": members[1:]})
@@ -298,33 +301,49 @@ def test_inactive_hidden(fx_page: Page, made):
 
 
 def dup_group(page: Page, key: str):
-    """Группа «Совпал фискальный код» по ИНН на экране «Дубли»."""
+    """Группа на экране «Дубли» по ключу (ИНН или имя)."""
     # самый глубокий блок, где есть и ИНН с «Слить», и радио карточек
     return page.locator("main div").filter(has=page.get_by_text(key, exact=True)).filter(
         has=page.get_by_role("button", name="Слить", exact=True)).filter(has=page.get_by_role("radio")).last
 
 
-# Кейс: Дубль ИНН попадает в «Дубли» и сливается
+# Кейс: Второй контрагент с тем же ИНН не заводится — API отдаёт существующую карточку, в «Дублях» пусто
 @pytest.mark.writes_data
-def test_duplicate_idno_merge_and_unmerge(fx_page: Page, made):
+def test_same_idno_returns_existing(fx_page: Page, made):
     idno = unique_idno()
     first = made(tax_id=idno)
-    second = made(tax_id=idno, name=f"{QA_PREFIX} Дубль {stamp()}")
+
+    again = fx_post(fx_page, "/counterparties/", {"name": f"{QA_PREFIX} Дубль {stamp()}", "type": "customer", "tax_id": idno})
+
+    assert again.status == 200, again.status  # не 201: новой карточки нет
+    body = again.json()
+    assert (body["id"], body["name"], body.get("already_existed")) == (first["id"], first["name"], True), body
+    groups = fx_json(fx_get(fx_page, "/counterparties/duplicates"))["idno"]
+    assert idno not in {g["key"] for g in groups}
+
+
+# Кейс: Тёзки попадают в «Дубли» («Совпало имя»), сливаются и расслиаются
+@pytest.mark.writes_data
+def test_duplicate_merge_and_unmerge(fx_page: Page, made):
+    key = f"{QA_PREFIX} Тёзка {stamp()}"
+    first = made(name=key)
+    second = made(name=key)
 
     with fx_page.expect_response(lambda r: "/api/counterparties/duplicates" in r.url) as resp:
         open_fx(fx_page, f"{LIST}/duplicates")
-    groups = {g["key"]: g for g in resp.value.json()["idno"]}
-    assert idno in groups, f"ИНН {idno} нет в дублях API"
-    assert {m["id"] for m in groups[idno]["members"]} == {first["id"], second["id"]}
+    groups = {g["key"]: g for g in resp.value.json()["name"]}
+    assert key in groups, f"«{key}» нет в дублях API"
+    assert {m["id"] for m in groups[key]["members"]} == {first["id"], second["id"]}
 
-    group = dup_group(fx_page, idno)
+    group = dup_group(fx_page, key)
     expect(group).to_contain_text("карточек 2")
-    keep = group.get_by_role("radio", name=re.compile(re.escape(second["name"])))
+    # имена одинаковые — радио «останется» узнаём по #id в подписи
+    keep = group.locator("label").filter(has_text=re.compile(rf"#{second['id']}(\D|$)")).locator("input[type=radio]")
     keep.check()
     with fx_page.expect_response(lambda r: "/api/counterparties/merge" in r.url) as merged:
         group.get_by_role("button", name="Слить", exact=True).click()
     assert merged.value.ok, merged.value.text()
-    expect(fx_page.get_by_text(idno, exact=True)).to_have_count(0)
+    expect(fx_page.get_by_text(key, exact=True)).to_have_count(0)
 
     loser = fx_json(fx_get(fx_page, f"/counterparties/{first['id']}"))
     assert (loser["is_active"], loser["merged_into_counterparty_id"]) == (False, second["id"]), loser
@@ -346,9 +365,9 @@ def test_duplicate_idno_merge_and_unmerge(fx_page: Page, made):
 
 # Кейс: «Расслить» → «Отмена» оставляет карточку слитой
 def test_unmerge_cancel(fx_page: Page, made):
-    idno = unique_idno()
-    survivor = made(tax_id=idno)
-    dup = made(tax_id=idno)
+    name = f"{QA_PREFIX} Тёзка {stamp()}"  # с 30.11 пару с одним ИНН не завести — тёзки
+    survivor = made(name=name)
+    dup = made(name=name)
     fx_json(fx_post(fx_page, "/counterparties/merge", {"survivor_id": survivor["id"], "duplicate_ids": [dup["id"]]}))
 
     card(fx_page, dup["id"])
