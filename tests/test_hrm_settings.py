@@ -193,10 +193,13 @@ def test_relations_buttons_follow_api(auth_page: Page):
 
 PLUGINS = {"job_instructions": "Должностные инструкции", "rent": "Управление арендой",
            "hds_timesheet": "Табель из трекера HDS", "tms_timesheet": "Табель из рейсов TMS",
-           "workday_timesheet": "Рабочий день"}
+           "workday_timesheet": "Рабочий день",
+           # с 30.11
+           "tacho_timesheet": "Табель из тахографа", "recruit_calls": "Журнал звонков кандидатов",
+           "hik_timesheet": "Табель из HikCentral"}
 
 
-# Кейс: «Плагины» — карточка на каждый ключ /plugins (с 25.11 их 5: + «Табель из рейсов TMS», «Рабочий день»),
+# Кейс: «Плагины» — карточка на каждый ключ /plugins (с 30.11 их 8: + тахограф, звонки кандидатов, HikCentral),
 # метка «Включён» / «Выключен» = API
 def test_plugins_list(auth_page: Page):
     state = hrm_json(hrm_get(auth_page, "/plugins"))

@@ -74,7 +74,7 @@ def open_card(page: Page, emp: dict, tab: str | None = None):
         main(page).get_by_role("button", name=tab, exact=True).last.click()
 
 
-# Кейс: «Файлы» — загрузить файл, скачать то же содержимое, удалить
+# Кейс: «Файлы» — загрузить файл (в «Файлы» HRM или на Диск BORD — по настройке организации), найти, удалить
 @pytest.mark.writes_data
 def test_employee_files(auth_page: Page, person, tmp_path):
     doc = tmp_path / f"qa-autotest-{stamp().replace(' ', '-').replace('.', '')}.txt"
@@ -86,11 +86,25 @@ def test_employee_files(auth_page: Page, person, tmp_path):
         # поле «Загрузить файлы» — последнее из множественных (первое поле карточки — фото)
         main(auth_page).locator("input[type=file][multiple]").last.set_input_files(str(doc))
     assert up.value.ok, up.value.text()
-    [f] = hrm_json(hrm_get(auth_page, f"/employees/{person['id']}/files")) if isinstance(
-        hrm_json(hrm_get(auth_page, f"/employees/{person['id']}/files")), list) else \
-        hrm_json(hrm_get(auth_page, f"/employees/{person['id']}/files"))["items"]
     row = main(auth_page).locator("tr, li, div").filter(has_text=doc.name).last
     expect(row).to_be_visible()
+
+    # Куда ложится файл — настройка организации GET /employees/files-settings {store_on_disk}.
+    # В BORD QA с ~30.11 она явно включена: загрузка отвечает {"stored": "disk"}, файл — в папке
+    # сотрудника на Диске BORD (блок «На Диске BORD», GET …/disk), а «Файлы» HRM остаются пустыми.
+    # Настройку тест не трогает (общая для организации) — проверяет тот путь, что включён.
+    if up.value.json().get("stored") == "disk":
+        disk = up.value.json()["disk"]
+        assert (disk["name"], disk["size_bytes"]) == (doc.name, doc.stat().st_size), disk
+        listed = hrm_json(hrm_get(auth_page, f"/employees/{person['id']}/disk"))["files"]
+        assert [x["name"] for x in listed] == [doc.name], listed
+        expect(main(auth_page)).to_contain_text("На Диске BORD")
+        assert file_list(auth_page, person["id"]) == []
+        assert hrm_delete(auth_page, f"/employees/{person['id']}/disk/files/{disk['id']}").ok
+        assert hrm_json(hrm_get(auth_page, f"/employees/{person['id']}/disk"))["files"] == []
+        return
+
+    [f] = file_list(auth_page, person["id"])
     body = hrm_get(auth_page, f"/employees/{person['id']}/files/{f['id']}/download")
     assert body.ok and body.text() == "QA Autotest: справка сотрудника", body.status
     assert hrm_delete(auth_page, f"/employees/{person['id']}/files/{f['id']}").ok

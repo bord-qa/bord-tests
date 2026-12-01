@@ -16,6 +16,7 @@
 - «Удержания» без сотрудника и даты, «Обязательства» — «Срок истёк» у действующего — bord-56.
 Свой сотрудник уносит каскадом сертификаты, записи, удержания.
 """
+import calendar
 import datetime as dt
 import re
 
@@ -48,8 +49,13 @@ def first_of_next_month(d: dt.date) -> dt.date:
 
 
 def add_months(d: dt.date, n: int) -> dt.date:
+    """+n месяцев, день обрезается до последнего дня целевого месяца (как на сервере: 30.11 + 18 → 30.05).
+
+    Было min(day, 28): 29–31 числа каждого месяца тест ждал не ту дату (ночные 29 и 30.11 красные).
+    """
     y, m = divmod(d.month - 1 + n, 12)
-    return d.replace(year=d.year + y, month=m + 1, day=min(d.day, 28))
+    year, month = d.year + y, m + 1
+    return dt.date(year, month, min(d.day, calendar.monthrange(year, month)[1]))
 
 
 @pytest.fixture

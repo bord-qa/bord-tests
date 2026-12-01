@@ -31,7 +31,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from helpers.hrm import (QA_PREFIX, clean_up, create_employee, create_legal_entity, delete_employee, header_button,
-                         hrm_get, hrm_json, hrm_post, hrm_put, items, open_hrm, stamp)
+                         hrm_get, hrm_json, hrm_post, hrm_put, items, open_hrm, person_name, stamp)
 
 pytestmark = pytest.mark.requires_auth
 
@@ -122,7 +122,8 @@ def test_greetings_calendar(auth_page: Page, hero):
     assert mine["birthday"]["age"] == 30 and mine["anniversary"]["years"] == 1, mine
     date = hero["event"].strftime("%d.%m.%Y")
     name = mine["birthday"]["name"]
-    assert name.startswith(hero["first"]), f"имя в календаре: {name}"
+    # с 30.11 /greetings/upcoming тоже пишет ФИО в порядке организации («Тестов QA Autotest …»)
+    assert name == person_name(hero["emp"]), f"имя в календаре: {name}"
     expect(row(auth_page, name, "День рождения")).to_contain_text(re.compile(rf"{date}.*· 30", re.S))
     expect(row(auth_page, name, "Годовщина работы")).to_contain_text(re.compile(rf"{date}.*· 1", re.S))
 
