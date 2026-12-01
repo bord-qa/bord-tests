@@ -193,6 +193,25 @@ def test_section_opens_first_item_and_subnav(one: Page):
             "href", "/admin/one/hub/settings/menu")
 
 
+def open_group(page: Page, group: str):
+    """Раскрыть группу подменю. Клик сразу после смены раздела теряется: меню открывается и тут же
+    закрывается, когда дорисовывается окно системы (iframe забирает фокус) — CI 01.12, «Люди» /
+    «Набор и развитие». Жмём, пока группа не раскроется (не больше 3 раз)."""
+    button = subnav(page).get_by_role("button", name=label(group))
+    for _ in range(3):
+        if button.get_attribute("aria-expanded") != "true":
+            button.click()
+        try:
+            expect(button).to_have_attribute("aria-expanded", "true", timeout=3_000)
+            page.wait_for_timeout(300)  # не закрылось ли от позднего фокуса фрейма
+            if button.get_attribute("aria-expanded") == "true":
+                return button
+        except AssertionError:
+            pass
+    expect(button).to_have_attribute("aria-expanded", "true")
+    return button
+
+
 # Кейс: Группа подменю раскрывается списком своих пунктов, пункт открывает систему
 def test_group_menus_match_api(one: Page):
     open_one(one)
@@ -203,9 +222,7 @@ def test_group_menus_match_api(one: Page):
             continue
         section_tab(one, section["title"]).click()
         for group in groups:
-            button = subnav(one).get_by_role("button", name=label(group))
-            button.click()
-            expect(button).to_have_attribute("aria-expanded", "true")
+            open_group(one, group)
             menu = one.get_by_role("menu")
             expect(menu.get_by_role("menuitem"), f"{section['key']}/{group}").to_have_text(
                 [label(i["title"]) for i in section["items"] if i["group"] == group])
@@ -216,7 +233,7 @@ def test_group_menus_match_api(one: Page):
     section, group = clicked
     item = next(i for i in section["items"] if i["group"] == group)
     section_tab(one, section["title"]).click()
-    subnav(one).get_by_role("button", name=label(group)).click()
+    open_group(one, group)
     one.get_by_role("menu").get_by_role("menuitem", name=label(item["title"])).click()
     expect_system_open(one, item)
 

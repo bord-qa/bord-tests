@@ -90,10 +90,14 @@ def test_logout(page: Page, qa_user):
     # Свой вход, а не auth_page: выход не должен ломать общую сессию прогона.
     login(page, qa_user)
 
-    logout_button(page).click()
+    # Форма входа рисуется раньше, чем приходит ответ POST /api/admin/auth/logout (фронт гасит
+    # сессию у себя и шлёт запрос не дожидаясь) — без ожидания ответа CI ловил ещё живую сессию.
+    with page.expect_response(lambda r: r.url.endswith("/api/admin/auth/logout")) as out:
+        logout_button(page).click()
+    assert out.value.ok, out.value.status
 
     expect(LoginForm(page).heading).to_be_visible()
-    assert not has_session(page)
+    assert not has_session(page), "после ответа logout сервер всё ещё принимает сессию"
     page.goto("/admin/tasks")
     expect(LoginForm(page).heading).to_be_visible()
 
