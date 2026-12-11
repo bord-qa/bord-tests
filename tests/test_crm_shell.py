@@ -18,13 +18,14 @@ import re
 import pytest
 from playwright.sync_api import Page, Response, expect
 
-from helpers.crm import CRM, crm_get, crm_put, open_crm, sidebar
+from helpers.crm import CRM, crm_get, crm_put, crm_title, open_crm, sidebar
 
 pytestmark = pytest.mark.requires_auth
 
 # раздел → заголовок вкладки
 SECTIONS = {
     "/admin/crm/deals": "Сделки",
+    "/admin/crm/deal-registry": "Реестр сделок",  # с 12.2026, ядро
     "/admin/crm/contacts": "Клиенты",
     "/admin/crm/tasks": "Задачи",
     "/admin/calendar": "Календарь",
@@ -37,6 +38,7 @@ SECTIONS = {
     "/admin/crm/monitoring": "Мониторинг",
     "/admin/crm/team": "Команда",
     "/admin/crm/settings": "Настройки",
+    "/admin/crm/migration": "Переезд в BORD",  # с 12.2026, ядро
     "/admin/plugins": "Плагины",
 }
 BILLING = "https://app.bord.one/admin/subscription/billing"
@@ -76,10 +78,15 @@ def test_crm_menu(auth_page: Page):
         menu[at:at] = ["Объекты", "Подбор"]
     # плагины, которые в BORD QA включают и другие (25.11 включены): «Лиды» после «Входящих»,
     # «Магазин» (каталог ECOM) после «Сделок», «Чат-бот» после «Автоматизаций»
+    # «Бронирование» (11.12 включён в BORD QA; блок test_crm_booking включает его сам) — 4 пункта
+    # перед «Рабочими процессами», у «Бронирования» счётчик («Бронирование6»)
+    if plugins.get("booking"):
+        at = menu.index("Рабочие процессы")
+        menu[at:at] = [re.compile(r"^Бронирование\d*$"), "Цены", "Заведения и залы", "Справочники"]
     if plugins.get("chat_bot"):
         menu.insert(menu.index("Автоматизации") + 1, "Чат-бот")
     if plugins.get("ecom_catalog"):
-        menu.insert(menu.index("Сделки") + 1, "Магазин")
+        menu.insert(menu.index("Реестр сделок") + 1, "Магазин")
     if plugins.get("leads"):
         menu.insert(1, "Лиды")
     expect(links).to_have_text(menu)
@@ -99,7 +106,7 @@ def test_crm_section_opens(auth_page: Page, path):
 
     auth_page.on("response", on_response)
     auth_page.goto(CRM + path)
-    expect(auth_page).to_have_title(f"{SECTIONS[path]} · BORD CRM", timeout=20_000)
+    expect(auth_page).to_have_title(crm_title(f"{SECTIONS[path]} · BORD CRM"), timeout=20_000)
     # данные раздела догружаются после заголовка; поток событий не затихает,
     # поэтому ждём не тишины в сети, а фиксированное окно на поздние ответы
     auth_page.wait_for_timeout(2_500)
@@ -114,7 +121,7 @@ def test_crm_menu_navigation(auth_page: Page):
 
     sidebar(auth_page).get_by_role("link", name="Клиенты", exact=True).click()
     expect(auth_page).to_have_url(CRM + "/admin/crm/contacts")
-    expect(auth_page).to_have_title("Клиенты · BORD CRM")
+    expect(auth_page).to_have_title(crm_title("Клиенты · BORD CRM"))
     sidebar(auth_page).locator('nav a[href="/admin/crm/tasks"]').click()  # в имени ссылки счётчики и «Мои»
     expect(auth_page).to_have_url(CRM + "/admin/crm/tasks")
 
@@ -128,7 +135,7 @@ def test_crm_language_switch(auth_page: Page):
             menu.get_by_role("button", name="EN", exact=True).click()
         assert resp.value.ok, f"смена языка: {resp.value.status}"
         expect(menu.get_by_role("link", name="Deals", exact=True)).to_be_visible()
-        expect(auth_page).to_have_title("Clients · BORD CRM")
+        expect(auth_page).to_have_title(crm_title("Clients · BORD CRM"))
         assert crm_get(auth_page, "/user-prefs/me").json().get("ui_lang") == "en"
 
         menu.get_by_role("button", name="RU", exact=True).click()

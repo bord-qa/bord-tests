@@ -498,13 +498,17 @@ def test_task_status_filter(calendar: Page):
     task = create_task(calendar, free_day(calendar), global_status="done")
     reload_calendar(calendar)
     statuses = bar(calendar).get_by_title("Какие задачи показывать по статусу").first
-    expect(statuses).to_contain_text("4/5")
+    # «выбрано/всего»: всего = статусы задач организации (11.12 их 6 — добавили «На проверке (Verificare)»),
+    # по умолчанию выбраны все, кроме «Завершена» и «Отменена»
+    expect(statuses).to_contain_text(re.compile(r"\d+/\d+"))
+    shown, total = map(int, re.search(r"(\d+)/(\d+)", statuses.inner_text()).groups())
+    assert shown == total - 2, f"по умолчанию должны быть скрыты «Завершена» и «Отменена»: {shown}/{total}"
     expect(chip(calendar, task["title"])).to_have_count(0)
 
     statuses.click()
     with prefs_saved(calendar):
         calendar.get_by_role("button", name="Завершена", exact=True).first.click()
-    expect(statuses).to_contain_text("5/5")
+    expect(statuses).to_contain_text(f"{shown + 1}/{total}")
     expect(chip(calendar, task["title"])).to_have_count(1)
     assert "done" in prefs(calendar)["task_statuses"]
 

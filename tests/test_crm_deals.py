@@ -35,7 +35,7 @@ import pytest
 from playwright.sync_api import Page, expect
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from helpers.crm import CRM, QA_PREFIX, crm_delete, crm_get, crm_me, crm_post, crm_ready, open_crm
+from helpers.crm import UNREAD, CRM, QA_PREFIX, crm_delete, crm_get, crm_me, crm_post, crm_ready, crm_title, open_crm
 
 pytestmark = pytest.mark.requires_auth
 
@@ -99,7 +99,7 @@ def deal_link(page: Page, title: str):
 
 
 def open_card(page: Page, deal: dict):
-    title = re.compile(rf"^D-\d+ {re.escape(deal['title'])} · Сделки · BORD CRM$")
+    title = re.compile(rf"^{UNREAD}D-\d+ {re.escape(deal['title'])} · Сделки · BORD CRM$")
     for attempt in range(3):
         page.goto(f"{CRM}{PAGE}?id={deal['id']}")
         try:
@@ -151,9 +151,12 @@ def test_board_matches_api(deals: Page):
         stage = col["status"]["name"]
         expect(column_count(deals, stage)).to_have_text(str(col["count"]))
         head = column(deals, stage)
-        expect(head).to_contain_text("MDL")
-        assert money(head.inner_text().split("\n")[-1]) == pytest.approx(col["total_amount"]), \
-            f"«{stage}»: сумма на доске {head.inner_text()!r}, в API {col['total_amount']}"
+        # итог колонки — totals.total_base: сделки в EUR/USD пересчитаны в валюту отчётов (BORD QA — MDL);
+        # сырой total_amount складывает суммы разных валют как есть (12.2026: 921 163,62 против 915 420)
+        totals = col["totals"]
+        expect(head).to_contain_text(totals["base_currency"])
+        assert money(head.inner_text().split("\n")[-1]) == pytest.approx(totals["total_base"]), \
+            f"«{stage}»: сумма на доске {head.inner_text()!r}, в API {totals}"
         for d in col["deals"]:
             # одноимённые сделки бывают (веб-чат: три «Заявка из чата — Посетитель сайта») — ищем по id
             link = deals.locator(f'main a[href="/admin/crm/deals?id={d["id"]}"]')
@@ -212,11 +215,11 @@ def test_card_open_link_close(deals: Page):
 
     deal_link(deals, d["title"]).click()
     expect(deals).to_have_url(re.compile(rf"[?&]id={d['id']}(&|$)"))
-    expect(deals).to_have_title(f"{d['number']} {d['title']} · Сделки · BORD CRM")
+    expect(deals).to_have_title(crm_title(f"{d['number']} {d['title']} · Сделки · BORD CRM"))
     expect(current_stage(deals)).to_have_text("Сейчас: Новая")
 
     open_card(deals, d)  # reload той же ссылки ?id=, с повтором при 429
-    expect(deals).to_have_title(f"{d['number']} {d['title']} · Сделки · BORD CRM")
+    expect(deals).to_have_title(crm_title(f"{d['number']} {d['title']} · Сделки · BORD CRM"))
     deals.get_by_title("Закрыть (Esc)").click()
     expect(deals).not_to_have_url(re.compile(r"[?&]id="))
     expect(current_stage(deals)).to_have_count(0)

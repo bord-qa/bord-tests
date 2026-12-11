@@ -18,6 +18,16 @@ import re
 from playwright.sync_api import APIResponse, Page, expect
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
+# с 12.2026 CRM ставит в начало заголовка вкладки число непрочитанных «Входящих»:
+# «(99) Настройки · BORD CRM»; появляется, когда догрузится счётчик, — может быть, а может и нет
+UNREAD = r"(?:\(\d+\+?\) )?"
+
+
+def crm_title(text: str) -> re.Pattern:
+    """Точный заголовок вкладки CRM с необязательным счётчиком непрочитанных спереди."""
+    return re.compile(rf"^{UNREAD}{re.escape(text)}$")
+
+
 CRM = "https://crm.bord.one"
 EXCHANGE = "https://app.bord.one/api/admin/sso/exchange?module=crm"
 # Ответственным в тестах ставим только тест-учётку: в команде CRM BORD QA

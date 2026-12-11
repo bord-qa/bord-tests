@@ -116,18 +116,28 @@ def test_members_match_api(team: Page):
         expect(row).to_contain_text(f"{joined:%d.%m.%Y}")
         access = row.get_by_role("button", name=re.compile("^Доступ к записям"))
         expect(access).to_contain_text(SCOPES[scope[m["user_id"]]])
+        remove = row.get_by_role("button", name="Убрать из организации")
         if m["is_admin"]:
             expect(row).to_contain_text("админ")
-            expect(row).to_contain_text(m["role_name"])
             expect(access).to_be_disabled()
-            expect(row).to_contain_text("Администратора ограничить нельзя")
-            expect(row.get_by_role("button", name="Убрать из организации")).to_have_count(0)
+            expect(access).to_have_attribute("title", re.compile("^Администратора ограничить нельзя"))
         else:
-            expect(row.get_by_role("button", name=re.compile("^Роль — "))).to_contain_text(m["role_name"])
             expect(access).to_be_enabled()
-            expect(row.get_by_role("button", name="Убрать из организации")).to_be_visible()
+        if m["crm_role_name"]:
+            # с ~07.12 роль в CRM может прийти из «Доступов» — подпись в строке, роль BORD выбирается, человека
+            # можно убрать, даже админа (1244: «Руководитель», в «Доступах» — «Администратор»)
+            expect(row).to_contain_text(f"В CRM действует роль из «Доступов»: {m['crm_role_name']}")
+            expect(row.get_by_role("button", name=re.compile("^Роль — "))).to_contain_text(m["role_name"])
+            expect(remove).to_be_visible()
             hint = row.get_by_text("У роли нет прав — сотрудник не откроет ни одного экрана")
             expect(hint).to_have_count(1 if m["crm_permissions"] == 0 else 0)
+        elif m["is_admin"]:  # админ организации без роли из «Доступов» (суперпользователь) — строка заперта
+            expect(row).to_contain_text(m["role_name"])
+            expect(row).to_contain_text("Администратора ограничить нельзя")
+            expect(remove).to_have_count(0)
+        else:
+            expect(row.get_by_role("button", name=re.compile("^Роль — "))).to_contain_text(m["role_name"])
+            expect(remove).to_be_visible()
 
 
 # Кейс: Видимость записей у второй учётки — «Только свои записи» и обратно, API и подпись

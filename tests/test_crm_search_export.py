@@ -85,13 +85,13 @@ def crm(auth_page: Page):
 
 
 def palette(page: Page):
-    return page.locator("div.fixed.inset-0").filter(has=page.get_by_role("textbox", name="Найти что угодно...")).last
+    return page.locator("div.fixed.inset-0").filter(has=page.get_by_role("textbox", name="Поиск по CRM")).last
 
 
 def search(page: Page, query: str):
     """Открыть палитру по Ctrl+K и дождаться ответа поиска на запрос."""
     page.keyboard.press("Control+k")
-    box = page.get_by_role("textbox", name="Найти что угодно...")
+    box = page.get_by_role("textbox", name="Поиск по CRM")
     expect(box).to_be_focused()
     with page.expect_response(lambda r: "/api/crm/search/" in r.url and r.ok):
         box.fill(query)

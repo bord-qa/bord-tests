@@ -77,6 +77,27 @@ def auth_page(browser, auth_state, browser_context_args):
     ctx.close()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def crm_report_currency_mdl(request):
+    """Перед CRM-прогоном валюта отчётов BORD QA — MDL: на ней держатся все сверки сумм.
+
+    08.12.2026 ночной CRM отменили посреди test_report_currency_eur — уборка не успела вернуть
+    MDL, и следующие прогоны «восстанавливали» уже EUR: отчёты, доска и компании в € (12 красных).
+    """
+    if not any(item.path.name.startswith("test_crm_") for item in request.session.items):
+        return
+    from helpers.crm import crm_get, crm_put
+    browser, args = request.getfixturevalue("browser"), request.getfixturevalue("browser_context_args")
+    ctx = browser.new_context(**args, storage_state=request.getfixturevalue("auth_state"))
+    page = ctx.new_page()
+    try:
+        if crm_get(page, "/settings").json().get("base_currency") != "MDL":
+            resp = crm_put(page, "/settings/base-currency", {"base_currency": "MDL"})
+            assert resp.ok, f"не удалось вернуть валюту отчётов MDL: {resp.status} {resp.text()[:200]}"
+    finally:
+        ctx.close()
+
+
 @pytest.fixture(scope="session")
 def colleague_user() -> dict:
     """Вторая тест-учётка BORD QA (роль «Сотрудник») — ключ qaColleague."""

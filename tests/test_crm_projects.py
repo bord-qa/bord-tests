@@ -29,7 +29,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from helpers.crm import (CRM, QA_PREFIX, crm_delete, crm_get, crm_me, crm_post, crm_put, crm_ready,
+from helpers.crm import (CRM, QA_PREFIX, crm_delete, crm_get, crm_me, crm_post, crm_put, crm_ready, crm_title,
                          open_crm, plugins_on)
 from helpers.ui import screen_button, screen_field
 
@@ -192,7 +192,7 @@ def test_create_via_form(projects: Page):
 
     line.get_by_text(name).click()
     expect(projects).to_have_url(f"{CRM}{PAGE}/{created['id']}")
-    expect(projects).to_have_title(f"{name} · BORD CRM")
+    expect(projects).to_have_title(crm_title(f"{name} · BORD CRM"))
 
 
 # Кейс: Поиск оставляет только подходящий проект
@@ -321,7 +321,7 @@ def test_edit_project(projects: Page):
         form.get_by_role("button", name="Сохранить", exact=True).click()
     assert resp.value.ok, resp.value.text()
 
-    expect(projects).to_have_title(f"{new_name} · BORD CRM")
+    expect(projects).to_have_title(crm_title(f"{new_name} · BORD CRM"))
     saved = crm_get(projects, f"/projects/{project['id']}").json()
     assert (saved["name"], float(saved["budget"])) == (new_name, 12500)
 
