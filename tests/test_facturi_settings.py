@@ -148,7 +148,12 @@ def templates(fx_page: Page):
 def test_template_from_builtin(fx_page: Page, templates):
     with fx_page.expect_response(lambda r: "/api/pdf-templates/" in r.url):
         open_fx(fx_page, "/admin/settings/templates")
-    expect(fx_page.locator("main")).to_contain_text("Своих шаблонов нет")
+    # с 04.12 в BORD QA есть «Накладная на бланке MD (системный)» (invoice_blank) — список уже не пуст
+    had = len(fx_json(fx_get(fx_page, "/pdf-templates/")))
+    if had == 0:
+        expect(fx_page.locator("main")).to_contain_text("Своих шаблонов нет")
+    else:
+        expect(head(fx_page).get_by_title("Шаблоны документов")).to_have_text(f"Шаблоны документов{had}")
     with fx_page.expect_response(lambda r: "/api/pdf-templates/" in r.url and r.request.method == "POST") as resp:
         head(fx_page).get_by_role("button", name="Română", exact=True).click()
     assert resp.value.ok, resp.value.text()
@@ -159,7 +164,7 @@ def test_template_from_builtin(fx_page: Page, templates):
     expect(main.get_by_text("Factură de plată (încorporat, RO)").first).to_be_visible()
     expect(main.locator("textarea")).to_have_value(re.compile(r'<html lang="ro"'))
     expect(screen(main).get_by_role("button", name=re.compile(r"^\{\{number\}\}"))).to_be_visible()
-    expect(head(fx_page).get_by_title("Шаблоны документов")).to_have_text("Шаблоны документов1")
+    expect(head(fx_page).get_by_title("Шаблоны документов")).to_have_text(f"Шаблоны документов{had + 1}")
 
     screen(main).get_by_role("button", name="Удалить", exact=True).click()
     with fx_page.expect_response(lambda r: f"/api/pdf-templates/{tpl['id']}" in r.url and r.request.method == "DELETE") as gone:

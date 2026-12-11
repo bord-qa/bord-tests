@@ -130,7 +130,9 @@ def test_payment_status_counts_match_api(fx_page: Page, m):
     main = fx_page.locator("main")
     for label, key in (("Черновик", "draft"), ("Ожидает", "pending"), ("Завершён", "completed"), ("Отменён", "cancelled")):
         expect(screen(main).get_by_role("button", name=f"{label} ({by.get(key, 0)})")).to_be_visible()
-    total = by.get("all", by.get("total", sum(v for k, v in by.items() if k in ("draft", "pending", "completed", "cancelled"))))
+    # с 12.2026 ответ {"all": N, "counts": {...}}: «all» снаружи, в counts ещё in_transit («в пути» —
+    # своей вкладки нет, но в «Все» входит), поэтому сумма четырёх вкладок меньше «Все»
+    total = counts.get("all", by.get("all", by.get("total", sum(by.values()))))
     expect(screen(main).get_by_role("button", name=f"Все ({total})")).to_be_visible()
 
 
@@ -292,6 +294,13 @@ def upload_statement(page: Page, m, path: str) -> dict:
     imp = up.value.json()
     m.imports.append(imp["id"])
     page.wait_for_url(re.compile(rf"/bank-integrations/statements/{imp['id']}"), timeout=20_000)
+    # с 12.2026 разбор фоновый: upload отвечает {accepted: true, status: "parsing", row_count: 0} —
+    # ждём, пока импорт разберётся, и отдаём его итоговое состояние
+    for _ in range(40):
+        if imp.get("status") != "parsing":
+            break
+        page.wait_for_timeout(500)
+        imp = fx_json(fx_get(page, f"/statement-imports/{imp['id']}"))
     return imp
 
 

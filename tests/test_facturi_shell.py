@@ -34,6 +34,7 @@ MENU = [
     ("Инбокс", "/admin/inbox"),
     ("Документы", "/admin/documents"),
     ("Подтвердить накладные", "/admin/efactura-approvals"),
+    ("Сверка фактур", "/admin/invoice-review"),  # с 12.2026
     ("Юнит-экономика", "/admin/unit-economics"),
     ("Документация", "https://help.bord.one/facturi/"),
     # с 15.11 разделы переименованы: «Прибыли и убытки» → «… — подробно», «Упрощённый P&L» → «… — кратко»,
@@ -50,6 +51,7 @@ MENU = [
     ("Расход без документа", "/admin/reports?report=expenses_no_doc"),
     ("Движение денег", "/admin/payments"),
     ("Касса", "/admin/cash-desk"),  # с 08.11
+    ("Поступления → заказы", "/admin/incoming-orders"),  # с 12.2026
     ("Платёжный календарь", "/admin/payment-calendar"),
     ("Регулярные", "/admin/recurring"),
     ("Paynet — транзит оплат", "/admin/paynet"),
@@ -69,6 +71,7 @@ MENU = [
     ("Акты", "/admin/acts"),
     ("Накладные клиентам", "/admin/invoices"),
     ("Каталог услуг", "/admin/catalog"),
+    ("К оплате", "/admin/payables"),  # с 12.2026
     ("Ведомости", "/admin/salary"),
     ("Сотрудники", "/admin/salary/employees"),
     ("Выплаты (архив)", "/admin/salary/payments"),
@@ -100,7 +103,7 @@ MENU = [
 ]
 SCREENS = [(name, href) for name, href in MENU if href.startswith("/admin")]
 # сколько пунктов MENU (по порядку) лежит в каждой группе рельса RAIL_GROUPS
-GROUP_SIZES = [6, 10, 14, 7, 7, 9, 2, 2, 8]  # «Деньги» 12 → 14 с 30.11 (Проекты, Взаимозачёты)
+GROUP_SIZES = [7, 10, 15, 7, 1, 7, 9, 2, 2, 8]  # «Деньги» 12 → 14 с 30.11 (Проекты, Взаимозачёты); с 12.2026 первая 6 → 7 («Сверка фактур»), «Деньги» 14 → 15 («Поступления → заказы»), новая группа «Закупки» («К оплате»)
 
 
 def menu_links(page: Page):
