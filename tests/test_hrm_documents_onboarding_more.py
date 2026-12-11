@@ -116,7 +116,8 @@ def test_generate_package_from_card(auth_page: Page, env):
     assert gen.value.request.post_data_json == {"doc_type_id": env["package"]["id"], "employee_id": env["emp"]["id"]}
     [doc] = gen.value.json()
     assert (doc["template_id"], doc["doc_number"]) == (env["tpl"]["id"], "QP/1"), doc
-    expect(main(auth_page)).to_contain_text("Документы добавлены в карточку: 1")
+    # с 12.2026 пакет сразу собирает PDF: «Собираю PDF: 0 из 1» → «Документы готовы»
+    expect(auth_page.get_by_text("Документы готовы", exact=True)).to_be_visible(timeout=30_000)
     row = main(auth_page).locator("tr").filter(has_text="QP/1")
     expect(row).to_contain_text(env["tpl"]["name"])
     expect(row).to_contain_text("Сгенерирован")

@@ -183,7 +183,12 @@ def test_timesheet_fill_month_one_employee(auth_page: Page, person):
     assert fill.value.ok and op["filled"] == preview["will_fill"] > 0, op
     entries = items(hrm_json(hrm_get(auth_page, "/timesheet/", {"employee_id": person["id"], "date_from": body["date_from"],
                                                                 "date_to": body["date_to"]})))
-    assert len(entries) == op["filled"] and all(dt.date.fromisoformat(e["entry_date"]).weekday() < 5 for e in entries), entries
+    # с 12.2026 заполнение пишет и выходные/праздники — отметками с 0 ч (op["days_off"]); рабочие — по 8 ч
+    worked = [e for e in entries if e["hours_worked"]]
+    off = [e for e in entries if not e["hours_worked"]]
+    assert len(worked) == op["filled"] and all(dt.date.fromisoformat(e["entry_date"]).weekday() < 5 for e in worked), worked
+    assert all(e["hours_worked"] == 8 for e in worked), worked
+    assert len(off) == op.get("days_off", 0), off
     with auth_page.expect_response(lambda r: f"/bulk-fill/{op['op_id']}/undo" in r.url) as undo:
         screen_action(auth_page, "Отменить", exact=True).click()
     assert undo.value.ok, undo.value.text()

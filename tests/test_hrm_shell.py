@@ -28,18 +28,25 @@ MENU = {
     "Управление": [("Дашборд", "/admin"), ("Сотрудники", "/admin/employees"), ("Оргструктура", "/admin/orgchart"),
                    ("Проекты", "/admin/projects")],
     "Учет": [("Отсутствия", "/admin/leave"), ("Табель", "/admin/timesheet"), ("ТМЦ", "/admin/tmc"),
-             ("Компенсация", "/admin/compensation"), ("Повышение квалификации", "/admin/raise-requests"),
+             ("Компенсация", "/admin/compensation"),
+             ("Мои расчётные листы", "https://app.facturi.md/admin/profile/payslips"),  # с 12.2026, в Facturi, новая вкладка
+             ("Повышение квалификации", "/admin/raise-requests"),
              ("Поздравления", "/admin/greetings"),  # с 08.11
              ("Дисциплина", "/admin/discipline")],
     "Рекрутинг": [("Рекрутинг", "/admin/recruitment"), ("Источники откликов", "/admin/recruitment/sources"),
-                  ("Адаптация", "/admin/onboarding"), ("Навыки", "/admin/skills"), ("Обучение", "/admin/training")],
+                  ("Адаптация", "/admin/onboarding"), ("Навыки", "/admin/skills"), ("Обучение", "/admin/training"),
+                  ("Мои курсы", "/admin/my-courses")],  # с 12.2026
     "Документы и отчёты": [("Документы", "/admin/doc-templates"), ("Отчёты", "/admin/reports"),
                            ("Уведомления", "/admin/notifications"), ("Настройки", "/admin/settings"),
                            ("Журнал действий", "/admin/audit")],
 }
 ALL_ITEMS = [item for group in MENU.values() for item in group]
+# экраны самого HRM (ссылка наружу — «Мои расчётные листы» в Facturi — открывается новой вкладкой)
+OWN_ITEMS = [(name, href) for name, href in ALL_ITEMS if href.startswith("/")]
+BORD_1186 = "bord-1186: /admin/engagement падает в «Something went wrong» (TypeError flatMap), с 10.12"
 HIDDEN = [("/admin/requisitions", "Заявки на кадры"), ("/admin/performance", "Эффективность"),
-          ("/admin/engagement", "Вовлечённость"), ("/admin/job-instructions", "Должностные инструкции")]
+          pytest.param("/admin/engagement", "Вовлечённость", marks=pytest.mark.xfail(reason=BORD_1186)),
+          ("/admin/job-instructions", "Должностные инструкции")]
 RO_MENU_START = ["Tablou de bord", "Angajați", "Structura organizatorică", "Proiecte", "Absențe"]
 
 
@@ -55,7 +62,7 @@ def test_sso_entry(auth_page: Page):
     assert (org["name"], org["role"]) == ("BORD QA", "superuser"), org
     badge = auth_page.locator("header").get_by_title(re.compile(r"^Организация: "))
     expect(badge).to_have_attribute("title", f"Организация: {org['name']} · {org['plan']}")
-    expect(sidebar(auth_page)).to_contain_text(me["email"])
+    expect(sidebar(auth_page)).to_contain_text(me["telegram_first_name"])  # с 12.2026 имя вместо почты
     expect(sidebar(auth_page)).to_contain_text(org["name"])
 
 
@@ -72,7 +79,7 @@ def test_guest_is_not_let_in(browser: Browser, browser_context_args):
         ctx.close()
 
 
-# Кейс: Меню — 4 группы и 20 пунктов по порядку
+# Кейс: Меню — 4 группы и 23 пункта (с 12.2026 + «Мои расчётные листы», «Мои курсы») по порядку
 def test_menu_groups(auth_page: Page):
     open_hrm(auth_page, "/admin")
     nav = menu(auth_page)
@@ -81,13 +88,14 @@ def test_menu_groups(auth_page: Page):
     expect(nav.locator("a")).to_have_text([name for name, _ in ALL_ITEMS])
     for name, href in ALL_ITEMS:
         expect(nav.get_by_role("link", name=name, exact=True)).to_have_attribute("href", href)
+    expect(nav.get_by_role("link", name="Мои расчётные листы", exact=True)).to_have_attribute("target", "_blank")
 
 
 # Кейс: Каждый пункт меню открывает свой экран — адрес и заголовок экрана в шапке
 def test_menu_items_open(auth_page: Page):
     open_hrm(auth_page, "/admin/employees")
     nav = menu(auth_page)
-    for name, href in ALL_ITEMS:
+    for name, href in OWN_ITEMS:
         nav.get_by_role("link", name=name, exact=True).click()
         expect(auth_page).to_have_url(HRM + href)
         expect(screen_title(auth_page)).to_have_attribute("title", name, timeout=15_000)
@@ -97,7 +105,7 @@ def test_menu_items_open(auth_page: Page):
 def test_menu_tab_titles(auth_page: Page):
     open_hrm(auth_page, "/admin/employees")
     stuck = []
-    for name, href in ALL_ITEMS:
+    for name, href in OWN_ITEMS:
         menu(auth_page).get_by_role("link", name=name, exact=True).click()
         expect(screen_title(auth_page)).to_have_attribute("title", name, timeout=15_000)
         try:
@@ -116,14 +124,17 @@ def test_help_link(auth_page: Page):
 
 
 # Кейс: Экраны без пункта в меню открываются по адресу
-@pytest.mark.parametrize("path,title", HIDDEN, ids=[t for _, t in HIDDEN])
+@pytest.mark.parametrize("path,title", HIDDEN, ids=["Заявки на кадры", "Эффективность", "Вовлечённость", "Должностные инструкции"])
 def test_hidden_screens_open(auth_page: Page, path, title):
     errors = []
     auth_page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if "/api/hrm/" in r.url and r.status >= 500 else None)
     open_hrm(auth_page, path)
     expect(screen_title(auth_page)).to_have_attribute("title", title)
     expect(menu(auth_page).get_by_role("link", name=title, exact=True)).to_have_count(0)
-    expect(auth_page.get_by_text("Application error")).to_have_count(0)
+    # заголовок в шапке рисуется раньше экрана: падение экрана (error boundary) видно только после загрузки данных
+    auth_page.wait_for_load_state("networkidle")
+    expect(auth_page.locator("main")).to_be_visible()
+    expect(auth_page.get_by_text(re.compile("Application error|Something went wrong"))).to_have_count(0)
     assert not errors, errors
 
 

@@ -98,7 +98,7 @@ def test_hours_entry(auth_page: Page, worker):
     name = worker["telegram_first_name"]
     day = work_days(auth_page, 1)[0]
     open_hrm(auth_page, "/admin/timesheet")
-    day_cell(auth_page, name, day).click()
+    day_cell(auth_page, name, day).dblclick()  # с 12.2026 клик — ввод в ячейке, двойной — окно
     box = auth_page.locator("div.fixed:visible").filter(has_text="Часы за день").last
     expect(box).to_contain_text(f"{name} · {day:%d.%m.%Y}")
     expect(field(box, "Обычные часы")).to_have_value("8")
@@ -117,7 +117,7 @@ def test_hours_entry(auth_page: Page, worker):
     expect(row).to_contain_text("10.0 ч")
     expect(row).to_contain_text(re.compile(r"об\. 8\s*·\s*сверх\. 2"))
 
-    cell.click()
+    cell.dblclick()
     box = auth_page.locator("div.fixed:visible").filter(has_text="Часы за день").last
     with auth_page.expect_response(lambda r: "/api/hrm/timesheet/" in r.url and r.request.method == "DELETE") as gone:
         box.get_by_role("button", name="Удалить", exact=True).click()
@@ -130,7 +130,7 @@ def test_hours_limit_24(auth_page: Page, worker):
     name = worker["telegram_first_name"]
     day = work_days(auth_page, 1)[0]
     open_hrm(auth_page, "/admin/timesheet")
-    day_cell(auth_page, name, day).click()
+    day_cell(auth_page, name, day).dblclick()
     box = auth_page.locator("div.fixed:visible").filter(has_text="Часы за день").last
     expect(box).to_contain_text("не больше 24 часов")
     field(box, "Обычные часы").fill("20")

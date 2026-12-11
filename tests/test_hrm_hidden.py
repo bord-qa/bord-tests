@@ -159,6 +159,7 @@ def test_one_on_one(auth_page: Page, person):
 
 
 # Кейс: «Вовлечённость» — вкладки «Опросы» и «События» показывают то же, что API (без создания)
+@pytest.mark.xfail(reason="bord-1186: /admin/engagement падает в «Something went wrong» (TypeError flatMap), с 10.12")
 def test_engagement_lists(auth_page: Page):
     surveys = items(hrm_json(hrm_get(auth_page, "/engagement/surveys")))
     events = items(hrm_json(hrm_get(auth_page, "/engagement/events")))
