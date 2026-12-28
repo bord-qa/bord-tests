@@ -20,7 +20,8 @@ import re
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
-from helpers.hrm import HRM, hrm_get, hrm_json, hrm_me, hrm_org, items, open_hrm, screen_title, sidebar
+from helpers.hrm import (HRM, hrm_get, hrm_json, hrm_me, hrm_org, items, menu_items, menu_link, menu_names, open_group,
+                         open_hrm, rail, rail_groups, screen_title)
 
 pytestmark = pytest.mark.requires_auth
 
@@ -43,15 +44,10 @@ MENU = {
 ALL_ITEMS = [item for group in MENU.values() for item in group]
 # экраны самого HRM (ссылка наружу — «Мои расчётные листы» в Facturi — открывается новой вкладкой)
 OWN_ITEMS = [(name, href) for name, href in ALL_ITEMS if href.startswith("/")]
-BORD_1186 = "bord-1186: /admin/engagement падает в «Something went wrong» (TypeError flatMap), с 10.12"
 HIDDEN = [("/admin/requisitions", "Заявки на кадры"), ("/admin/performance", "Эффективность"),
-          pytest.param("/admin/engagement", "Вовлечённость", marks=pytest.mark.xfail(reason=BORD_1186)),
+          ("/admin/engagement", "Вовлечённость"),
           ("/admin/job-instructions", "Должностные инструкции")]
-RO_MENU_START = ["Tablou de bord", "Angajați", "Structura organizatorică", "Proiecte", "Absențe"]
-
-
-def menu(page: Page):
-    return sidebar(page).locator("nav")
+RO_MENU = [["Tablou de bord", "Angajați", "Structura organizatorică", "Proiecte"], ["Absențe"]]  # начало первых двух групп
 
 
 # Кейс: Вход по куке BORD — HRM открывается под BORD QA, в шапке организация и тариф
@@ -62,8 +58,8 @@ def test_sso_entry(auth_page: Page):
     assert (org["name"], org["role"]) == ("BORD QA", "superuser"), org
     badge = auth_page.locator("header").get_by_title(re.compile(r"^Организация: "))
     expect(badge).to_have_attribute("title", f"Организация: {org['name']} · {org['plan']}")
-    expect(sidebar(auth_page)).to_contain_text(me["telegram_first_name"])  # с 12.2026 имя вместо почты
-    expect(sidebar(auth_page)).to_contain_text(org["name"])
+    # внизу полосы меню — аватар с подсказкой «<имя> · <организация>»
+    expect(rail(auth_page).get_by_title(f"{me['telegram_first_name']} · {org['name']}", exact=True)).to_be_visible()
 
 
 # Кейс: Гость без сессии BORD в HRM не попадает
@@ -79,24 +75,18 @@ def test_guest_is_not_let_in(browser: Browser, browser_context_args):
         ctx.close()
 
 
-# Кейс: Меню — 4 группы и 23 пункта (с 12.2026 + «Мои расчётные листы», «Мои курсы») по порядку
+# Кейс: Меню — 4 группы полосы слева и 23 пункта в их списках по порядку, адреса верные
 def test_menu_groups(auth_page: Page):
     open_hrm(auth_page, "/admin")
-    nav = menu(auth_page)
-    for group in MENU:  # группа «Рекрутинг» и её пункт «Рекрутинг» называются одинаково
-        expect(nav.get_by_text(group, exact=True).first).to_be_visible()
-    expect(nav.locator("a")).to_have_text([name for name, _ in ALL_ITEMS])
-    for name, href in ALL_ITEMS:
-        expect(nav.get_by_role("link", name=name, exact=True)).to_have_attribute("href", href)
-    expect(nav.get_by_role("link", name="Мои расчётные листы", exact=True)).to_have_attribute("target", "_blank")
+    assert menu_items(auth_page) == MENU
+    expect(menu_link(auth_page, "Мои расчётные листы")).to_have_attribute("target", "_blank")
 
 
 # Кейс: Каждый пункт меню открывает свой экран — адрес и заголовок экрана в шапке
 def test_menu_items_open(auth_page: Page):
     open_hrm(auth_page, "/admin/employees")
-    nav = menu(auth_page)
     for name, href in OWN_ITEMS:
-        nav.get_by_role("link", name=name, exact=True).click()
+        menu_link(auth_page, name).click()
         expect(auth_page).to_have_url(HRM + href)
         expect(screen_title(auth_page)).to_have_attribute("title", name, timeout=15_000)
 
@@ -106,7 +96,7 @@ def test_menu_tab_titles(auth_page: Page):
     open_hrm(auth_page, "/admin/employees")
     stuck = []
     for name, href in OWN_ITEMS:
-        menu(auth_page).get_by_role("link", name=name, exact=True).click()
+        menu_link(auth_page, name).click()
         expect(screen_title(auth_page)).to_have_attribute("title", name, timeout=15_000)
         try:
             expect(auth_page).to_have_title(f"{name} — BORD HRM", timeout=8_000)
@@ -118,7 +108,7 @@ def test_menu_tab_titles(auth_page: Page):
 # Кейс: «Инструкции» ведут в справку HRM в новой вкладке
 def test_help_link(auth_page: Page):
     open_hrm(auth_page, "/admin")
-    link = sidebar(auth_page).get_by_role("link", name="Инструкции", exact=True)
+    link = rail(auth_page).get_by_role("link", name="Инструкции", exact=True)
     expect(link).to_have_attribute("href", "https://help.bord.one/hrm/")
     expect(link).to_have_attribute("target", "_blank")
 
@@ -130,7 +120,7 @@ def test_hidden_screens_open(auth_page: Page, path, title):
     auth_page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if "/api/hrm/" in r.url and r.status >= 500 else None)
     open_hrm(auth_page, path)
     expect(screen_title(auth_page)).to_have_attribute("title", title)
-    expect(menu(auth_page).get_by_role("link", name=title, exact=True)).to_have_count(0)
+    assert title not in menu_names(auth_page)
     # заголовок в шапке рисуется раньше экрана: падение экрана (error boundary) видно только после загрузки данных
     auth_page.wait_for_load_state("networkidle")
     expect(auth_page.locator("main")).to_be_visible()
@@ -149,9 +139,12 @@ def test_language_switch(auth_page: Page):
         header.get_by_role("button", name="Română", exact=True).click()
         expect(screen_title(auth_page)).to_have_attribute("title", "Angajați")
         expect(auth_page.locator("html")).to_have_attribute("lang", "ro")
-        expect(menu(auth_page).locator("a").first).to_have_text(RO_MENU_START[0])
-        for name in RO_MENU_START:
-            expect(menu(auth_page).get_by_role("link", name=name, exact=True)).to_be_visible()
+        for i, names in enumerate(RO_MENU):
+            links = open_group(auth_page, rail_groups(auth_page).nth(i)).get_by_role("menuitem")
+            expect(links.first).to_have_text(names[0])
+            for name in names:
+                expect(links.filter(has_text=name).first).to_be_visible()
+        auth_page.keyboard.press("Escape")
         assert any(c["name"] == "NEXT_LOCALE" and c["value"] == "ro" for c in auth_page.context.cookies(HRM))
         auth_page.reload()
         expect(screen_title(auth_page)).to_have_attribute("title", "Angajați")  # выбор переживает перезагрузку
@@ -159,7 +152,7 @@ def test_language_switch(auth_page: Page):
         header.get_by_role("button", name="ro", exact=True).click()
         header.get_by_role("button", name="Rusă", exact=True).click()  # в румынском интерфейсе пункт переведён
         expect(screen_title(auth_page)).to_have_attribute("title", "Сотрудники")
-        expect(menu(auth_page).get_by_role("link", name="Сотрудники", exact=True)).to_be_visible()
+        expect(menu_link(auth_page, "Сотрудники")).to_be_visible()
     finally:
         auth_page.context.add_cookies([{"name": "NEXT_LOCALE", "value": "ru", "url": HRM}])
 

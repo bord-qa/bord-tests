@@ -28,8 +28,8 @@ def main(page: Page):
 
 
 def project_card(page: Page, name: str):
-    """Карточка целиком (рамка со скруглением): шапка с названием и кнопками + руководитель и работники."""
-    return main(page).locator("div[class*='rounded'][class*='border']").filter(has=page.get_by_text(name, exact=True)).last
+    """Строка проекта. С 12.2026 список — таблица (Проект · Статус · Тип объекта · … · Работники), раньше были карточки."""
+    return main(page).locator("tbody tr").filter(has=page.get_by_role("button", name=name, exact=True))
 
 
 @pytest.fixture
@@ -98,7 +98,7 @@ def test_project_lifecycle(auth_page: Page, team):
                                      for m in prj.get("members") or prj.get("member_ids") or []], prj
 
     card = project_card(auth_page, name)
-    for text in ("Планирование", team["otype"]["name"], team["boss"]["telegram_first_name"], team["worker"]["telegram_first_name"]):
+    for text in ("Планирование", team["otype"]["name"], team["boss"]["telegram_first_name"], "1 работник"):
         expect(card).to_contain_text(text)
 
     # правка: статус «В работе»
@@ -136,5 +136,5 @@ def test_dismissed_leaves_project(auth_page: Page, team):
     assert got["manager_id"] is None, got
     open_hrm(auth_page, "/admin/projects")
     card = project_card(auth_page, prj["name"])
-    expect(card).not_to_contain_text(team["worker"]["telegram_first_name"])
+    expect(card).not_to_contain_text("работник")  # в строке — счётчик «1 работник», имён нет
     expect(card).not_to_contain_text(team["boss"]["telegram_first_name"])

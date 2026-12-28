@@ -29,7 +29,7 @@ from playwright.sync_api import Page, expect
 
 from helpers.hrm import (screen_action, HRM, QA_PREFIX, _headers, clean_up, create_employee, create_legal_entity, delete_employee,
                          dropdown, field, hrm_delete, hrm_get, hrm_json, hrm_patch, hrm_post, hrm_put, items, open_hrm,
-                         sidebar, stamp)
+                         menu_link, menu_names, stamp)
 
 pytestmark = pytest.mark.requires_auth
 
@@ -273,7 +273,7 @@ def test_rent_plugin(auth_page: Page, person):
         with auth_page.expect_response(lambda r: r.url.endswith("/api/hrm/plugins") and r.request.method == "PUT") as on:
             card.get_by_role("button").first.click()
         assert on.value.request.post_data_json["rent"] is True
-        link = sidebar(auth_page).get_by_role("link", name="Управление арендой", exact=True)
+        link = menu_link(auth_page, "Управление арендой")
         expect(link).to_have_attribute("href", "/admin/rentals")
         link.click()
         auth_page.locator("header button:visible").filter(has_text="Новое жильё").first.click()
@@ -304,7 +304,7 @@ def test_rent_plugin(auth_page: Page, person):
             hrm_delete(auth_page, f"/rentals/{rental_id}")
         hrm_put(auth_page, "/plugins", before)
     open_hrm(auth_page, "/admin")
-    expect(sidebar(auth_page).get_by_role("link", name="Управление арендой")).to_have_count(0 if not before["rent"] else 1)
+    assert ("Управление арендой" in menu_names(auth_page)) is bool(before["rent"])
 
 
 # Кейс: Плагин «Табель из трекера HDS» — переключатель = /plugins, возвращается как было

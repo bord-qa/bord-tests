@@ -9,7 +9,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from helpers.auth import LOGIN_API, LoginForm, has_session, login, logout_button
+from helpers.auth import LOGIN_API, LoginForm, has_session, login, logout_button, open_user_menu, user_menu_button
 
 pytestmark = pytest.mark.requires_auth
 
@@ -71,17 +71,17 @@ def test_protected_page_shows_login_for_guest(page: Page, path):
     page.goto(path)
 
     expect(LoginForm(page).heading).to_be_visible()
-    expect(logout_button(page)).to_have_count(0)
+    expect(user_menu_button(page)).to_have_count(0)
 
 
 # Кейс: Сессия сохраняется после перезагрузки
 def test_session_survives_reload(auth_page: Page):
     auth_page.goto("/admin/tasks")
-    expect(logout_button(auth_page)).to_be_visible()
+    expect(user_menu_button(auth_page)).to_be_visible()
 
     auth_page.reload()
 
-    expect(logout_button(auth_page)).to_be_visible()
+    expect(user_menu_button(auth_page)).to_be_visible()
     expect(LoginForm(auth_page).heading).to_have_count(0)
 
 
@@ -90,6 +90,7 @@ def test_logout(page: Page, qa_user):
     # Свой вход, а не auth_page: выход не должен ломать общую сессию прогона.
     login(page, qa_user)
 
+    open_user_menu(page)
     # Форма входа рисуется раньше, чем приходит ответ POST /api/admin/auth/logout (фронт гасит
     # сессию у себя и шлёт запрос не дожидаясь) — без ожидания ответа CI ловил ещё живую сессию.
     with page.expect_response(lambda r: r.url.endswith("/api/admin/auth/logout")) as out:

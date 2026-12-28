@@ -79,9 +79,20 @@ class LoginForm:
         return self
 
 
+def user_menu_button(page: Page):
+    """Кнопка пользователя в шапке (имя и аватар) — есть только у вошедшего, по ней ждём готовность."""
+    return page.locator("header [data-bord-chrome] button[aria-haspopup='true']:visible")
+
+
 def logout_button(page: Page):
-    # Иконка без текста внизу бокового меню, подпись только в title.
-    return page.locator("aside button[title='Выйти']")
+    """«Выйти» — в меню пользователя в шапке. До ~12.12.2026 была иконкой внизу бокового меню
+    (aside button[title='Выйти']), её убрали. В DOM пункт появляется только в открытом меню."""
+    return page.locator("header").get_by_role("button", name="Выйти", exact=True)
+
+
+def open_user_menu(page: Page):
+    user_menu_button(page).click()
+    expect(logout_button(page)).to_be_visible()
 
 
 def login(page: Page, user: dict):
@@ -91,7 +102,7 @@ def login(page: Page, user: dict):
     with page.expect_response(lambda r: LOGIN_API in r.url) as resp:
         form.submit.click()
     assert resp.value.status == 200, f"вход вернул {resp.value.status}"
-    expect(logout_button(page)).to_be_visible()
+    expect(user_menu_button(page)).to_be_visible(timeout=15_000)
     settle(page)
 
 

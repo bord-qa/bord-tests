@@ -20,7 +20,7 @@ lemido4693 (1767), записи ручных проверок «[QA-AUTO]» / «
 import datetime as dt
 import re
 
-from playwright.sync_api import APIResponse, Page, expect
+from playwright.sync_api import APIResponse, Page, TimeoutError as PlaywrightTimeout, expect
 
 HRM = "https://hrm.bord.one"
 EXCHANGE = "https://app.bord.one/api/admin/sso/exchange?module=hrm"
@@ -103,8 +103,56 @@ def items(data):
     return data["items"] if isinstance(data, dict) and "items" in data else data
 
 
-def sidebar(page: Page):
-    return page.locator("aside")
+def rail(page: Page):
+    """Меню HRM. С ~12.12.2026 это узкая полоса слева: логотип, кнопки групп, «Инструкции», аватар;
+    пункты группы — во всплывающем списке по клику (flyout). Прежний aside остался мобильным меню и на
+    десктопе скрыт: get_by_role в нём ничего не находит, и проверка «пункта нет» проходила бы впустую."""
+    return page.locator("nav[aria-label='BORD HRM']:visible")
+
+
+def flyout(page: Page):
+    return page.locator("#bord-nav-flyout")
+
+
+def rail_groups(page: Page):
+    return rail(page).locator("button[aria-controls='bord-nav-flyout']")
+
+
+def open_group(page: Page, button):
+    """Раскрыть группу меню (кнопка из rail_groups) и дождаться её пунктов."""
+    if button.get_attribute("aria-expanded") != "true":
+        button.click()
+    expect(button).to_have_attribute("aria-expanded", "true")
+    expect(flyout(page).get_by_role("menuitem").first).to_be_visible()
+    return flyout(page)
+
+
+def menu_items(page: Page) -> dict[str, list[tuple[str, str]]]:
+    """Всё меню, как его видит человек: {группа: [(пункт, адрес)]}."""
+    expect(rail_groups(page).first).to_be_visible()
+    result = {}
+    for i in range(rail_groups(page).count()):
+        button = rail_groups(page).nth(i)
+        links = open_group(page, button).get_by_role("menuitem")
+        result[button.inner_text().strip()] = [(a.inner_text().strip(), a.get_attribute("href")) for a in links.all()]
+    page.keyboard.press("Escape")
+    return result
+
+
+def menu_link(page: Page, name: str):
+    """Открыть группу с пунктом name и вернуть его ссылку. Пункты плагинов появляются не сразу — до 3 обходов."""
+    expect(rail_groups(page).first).to_be_visible()
+    for _ in range(3):
+        for i in range(rail_groups(page).count()):
+            link = open_group(page, rail_groups(page).nth(i)).get_by_role("menuitem", name=name, exact=True)
+            if link.count():
+                return link
+        page.wait_for_timeout(1_000)
+    raise AssertionError(f"в меню HRM нет пункта «{name}»: {menu_items(page)}")
+
+
+def menu_names(page: Page) -> list[str]:
+    return [name for links in menu_items(page).values() for name, _ in links]
 
 
 def screen_title(page: Page):
@@ -208,13 +256,16 @@ def dropdown(page: Page, box, label: str, option: str, starts: bool = False):
         button.click()
         try:
             expect(opt).to_be_visible(timeout=2_000)
-            break
+            opt.click(timeout=3_000)
+            return
+        except PlaywrightTimeout:  # список закрылся между появлением пункта и кликом — открываем снова
+            continue
         except AssertionError:
             if page.locator("[role=listbox]:visible").count():  # список открыт, но такого варианта нет —
                 options = page.locator("[role=option]:visible").all_inner_texts()  # дальше клики упрутся в подложку
                 page.keyboard.press("Escape")
                 raise AssertionError(f"в «{label}» нет варианта «{option}», есть: {options}")
-    opt.click()
+    raise AssertionError(f"в «{label}» не удалось выбрать «{option}»: список не открывается или сразу закрывается")
 
 
 def pick_raise_manager(page: Page, box, name: str = RAISE_MANAGER_NAME):

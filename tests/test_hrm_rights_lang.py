@@ -15,8 +15,8 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from helpers.hrm import (screen_action, HRM, QA_PREFIX, pick_raise_manager, field, hrm_delete, hrm_get, hrm_json, hrm_me, hrm_post, items, open_hrm,
-                         screen_title, sidebar, stamp)
+from helpers.hrm import (screen_action, HRM, ME, QA_PREFIX, pick_raise_manager, field, hrm_delete, hrm_get, hrm_json, hrm_me, hrm_post, items, open_hrm,
+                         screen_title, menu_link, stamp)
 
 pytestmark = pytest.mark.requires_auth
 
@@ -29,15 +29,18 @@ def main(page: Page):
 
 # ───────────────────────── права «Сотрудник» ─────────────────────────
 
-# Кейс: Сотрудник (qaColleague) — HRM открывается, но чужих данных нет: список сотрудников пуст, компенсация 403, справочники не пишутся
+# Кейс: Сотрудник (qaColleague) — HRM открывается, но чужих данных нет: в списке сотрудников только он сам, компенсация 403, справочники не пишутся
 def test_colleague_read_only(colleague_page: Page):
     me = hrm_me(colleague_page)
     assert me["id"] == COLLEAGUE_ID, me
     open_hrm(colleague_page, "/admin")
-    expect(sidebar(colleague_page).get_by_role("link", name="Сотрудники", exact=True)).to_be_visible()
-    assert items(hrm_json(hrm_get(colleague_page, "/employees", {"status_filter": "all"}))) == []
+    expect(menu_link(colleague_page, "Сотрудники")).to_be_visible()
+    # до 12.2026 список был пуст, теперь сотрудник видит в нём себя — и только себя
+    assert [e["id"] for e in items(hrm_json(hrm_get(colleague_page, "/employees", {"status_filter": "all"})))] == [COLLEAGUE_ID]
+    assert hrm_get(colleague_page, f"/employees/{ME}").status in (403, 404), "сотруднику открылась чужая карточка"
     open_hrm(colleague_page, "/admin/employees")
-    expect(main(colleague_page)).to_contain_text("Нет сотрудников")
+    expect(screen_title(colleague_page)).to_have_text(re.compile(r"Сотрудники\s*1$"))
+    expect(main(colleague_page)).to_contain_text(me["telegram_first_name"])
     comp = hrm_get(colleague_page, "/compensation/records")
     assert comp.status == 403 and "HRM_VIEW_COMPENSATION" in comp.text(), comp.text()
     for path, body in (("/org/workplaces", {"name": f"{QA_PREFIX} Коллега место {stamp()}"}),

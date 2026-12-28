@@ -79,7 +79,10 @@ def test_grid_and_month_navigation(auth_page: Page):
     assert f"date_from={MONTH_START}" in resp.value.url and f"date_to={MONTH_END}" in resp.value.url, resp.value.url
     expect(main(auth_page)).to_contain_text(f"{MONTHS[TODAY.month - 1]} {TODAY.year}")
     active = items(hrm_json(hrm_get(auth_page, "/employees", {"status_filter": "active", "limit": 1000})))
-    expect(main(auth_page)).to_contain_text(f"Сотрудников: {len(active)}")
+    # в табеле есть и уволенные в этом месяце (дни после увольнения — «DE»), их нет среди активных
+    in_sheet = {r["employee_id"] for r in resp.value.json()}
+    assert {e["id"] for e in active} <= in_sheet, (active, in_sheet)
+    expect(main(auth_page)).to_contain_text(f"Сотрудников: {len(in_sheet)}")
     for col in ("Итого часов", "Дней отработано", "Дней отсутствия (всего)"):
         expect(main(auth_page).get_by_text(col, exact=True).first).to_be_visible()
 

@@ -125,12 +125,17 @@ def test_tmc_issue_act(auth_page: Page, person):
 
 # ───────────────────────── табель: массовое заполнение ─────────────────────────
 
+GHOST_IN_SHEET = ("bord-1450 (с 28.12.2026): в табеле остался уволенный, которого уже нет в /employees, "
+                  "и /timesheet/bulk-fill/plan отвечает 404 «Сотрудник не найден» на весь список")
+
+
 def fill_dialog(page: Page):
     return dialog(page, "Обычных часов в день")
 
 
 # Кейс: «Проставить 8 часов всем за этот день» — предпросмотр = /bulk-fill/plan, «Заполнено ячеек: N» → «Отменить» откатывает
 @pytest.mark.writes_data
+@pytest.mark.xfail(reason=GHOST_IN_SHEET)
 def test_timesheet_fill_day_for_all(auth_page: Page, person):
     day = next_workday(TODAY)
     open_hrm(auth_page, "/admin/timesheet")
@@ -198,6 +203,7 @@ def test_timesheet_fill_month_one_employee(auth_page: Page, person):
 
 # Кейс: «Заполнить по норме» весь список за текущий месяц
 @pytest.mark.writes_data
+@pytest.mark.xfail(reason=GHOST_IN_SHEET)
 def test_timesheet_fill_norm_all(auth_page: Page, person):
     open_hrm(auth_page, "/admin/timesheet")
     screen_action(auth_page, "Заполнить по норме", exact=True).click()

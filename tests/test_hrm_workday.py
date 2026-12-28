@@ -28,7 +28,7 @@ import re
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
-from helpers.hrm import QA_PREFIX, hrm_get, hrm_json, hrm_post, hrm_put, items, open_hrm, screen_tab, screen_action, sidebar
+from helpers.hrm import QA_PREFIX, hrm_get, hrm_json, hrm_post, hrm_put, items, open_hrm, screen_tab, screen_action, menu_link, menu_names
 
 pytestmark = pytest.mark.requires_auth
 
@@ -93,12 +93,12 @@ def test_workday_plugin_toggle(auth_page: Page):
         off = hrm_get(auth_page, "/workday/status")
         assert off.status == 404 and "Плагин не включён" in off.text(), off.text()
         open_hrm(auth_page, "/admin")
-        expect(sidebar(auth_page).get_by_role("link", name="Рабочий день", exact=True)).to_have_count(0)
+        assert "Рабочий день" not in menu_names(auth_page)
 
         hrm_put(auth_page, "/plugins", {**before, "workday_timesheet": True})
         assert status(auth_page)["state"] in STATE_LABEL
         auth_page.reload()
-        link = sidebar(auth_page).get_by_role("link", name="Рабочий день", exact=True)
+        link = menu_link(auth_page, "Рабочий день")
         expect(link).to_have_attribute("href", "/admin/workday")
     finally:
         hrm_put(auth_page, "/plugins", before)

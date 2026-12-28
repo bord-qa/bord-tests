@@ -24,7 +24,7 @@
   «Удалить навсегда» → «Удалить кандидата навсегда? … этапы, комментарии, файлы, собеседования.»;
 - найма в сотрудники на экране нет (этап типа hired статус не меняет) — только API: …/hire →
   …/convert-to-employee → сотрудник HRM (= участник организации) и сразу испытательный срок;
-- «Источники откликов» — опрос IMAP / hh.ru / rabota.ru / SuperJob с логином и паролем: проверяем только
+- «Источники откликов» — опрос IMAP / hh.ru / Rabota.md / SuperJob с логином и паролем: проверяем только
   форму (без заполнения «Создать» неактивна), источник не заводим.
 Кандидатов без email — никаких писем; нанятый сотрудник удаляется каскадом.
 """
@@ -281,7 +281,7 @@ def test_hire_to_employee(auth_page: Page, job):
             delete_employee(auth_page, emp_id)
 
 
-# Кейс: Источники откликов — пустая форма «Новый источник» (IMAP / hh.ru / rabota.ru / SuperJob) не создаётся
+# Кейс: Источники откликов — пустая форма «Новый источник» (IMAP / hh.ru / Rabota.md / SuperJob) не создаётся
 def test_import_source_form(auth_page: Page):
     posts = []
     auth_page.on("request", lambda r: posts.append(r.url) if "/import-sources" in r.url and r.method == "POST" else None)
@@ -298,7 +298,7 @@ def test_import_source_form(auth_page: Page):
     expect(field(box, "Интервал опроса (минут)")).to_have_value("15")
     expect(box.get_by_role("button", name="Создать", exact=True)).to_be_disabled()
     field(box, "Тип источника *").click()
-    expect(auth_page.get_by_role("option")).to_have_text(["IMAP (почта)", "hh.ru", "rabota.ru", "SuperJob"])
+    expect(auth_page.get_by_role("option")).to_have_text(["IMAP (почта)", "hh.ru", "Rabota.md", "SuperJob"])
     auth_page.keyboard.press("Escape")
     box.get_by_role("button", name="Отмена", exact=True).click()
     assert not posts, posts

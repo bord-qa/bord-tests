@@ -124,15 +124,15 @@ def test_turnover_report(auth_page: Page, person):
     expect(row).to_contain_text(TODAY.strftime("%d.%m.%Y"))
 
 
-# Кейс: «Конструктор отчётов» — «Найдено: N» = активные сотрудники, свой сотрудник в таблице
+# Кейс: «Конструктор отчётов» — «Найдено: N» = все сотрудники (без фильтра — и уволенные), свой сотрудник в таблице
 @pytest.mark.writes_data
 def test_report_builder(auth_page: Page, person):
-    active = items(hrm_json(hrm_get(auth_page, "/employees", {"status_filter": "active", "limit": 1000})))
+    everyone = items(hrm_json(hrm_get(auth_page, "/employees", {"status_filter": "all", "limit": 1000})))
     open_hrm(auth_page, "/admin/reports")
     tab(auth_page, "Конструктор отчётов")
     expect(main(auth_page)).to_contain_text("Колонки (4)")
-    expect(main(auth_page)).to_contain_text(f"Найдено: {len(active)}")
-    expect(main(auth_page).locator("tbody tr")).to_have_count(len(active))
+    expect(main(auth_page)).to_contain_text(f"Найдено: {len(everyone)}")
+    expect(main(auth_page).locator("tbody tr")).to_have_count(len(everyone))
     expect(main(auth_page).locator("tbody tr").filter(has_text=person["telegram_first_name"])).to_have_count(1)
 
 

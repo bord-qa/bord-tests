@@ -120,21 +120,24 @@ def test_customize_widgets(auth_page: Page):
         hrm_put(auth_page, "/dashboard/prefs", {"hidden_widgets": [w for w in before if w != "active_trainings"]})
     try:
         open_hrm(auth_page, "/admin")
-        header = auth_page.locator("header")
-        header.get_by_role("button", name="Настроить", exact=True).click()
-        expect(header.get_by_text("Виджеты дашборда", exact=True)).to_be_visible()
+        # кнопка в шапке или в теле экрана; список виджетов с 12.2026 — в теле (был в шапке)
+        customize = auth_page.locator("header:visible, main").get_by_role("button", name="Настроить", exact=True).first
+        panel = auth_page.locator("header:visible, main").get_by_text("Виджеты дашборда", exact=True).locator("xpath=..")
+        customize.click()
+        expect(panel).to_be_visible()
         with auth_page.expect_response(lambda r: "/api/hrm/dashboard/prefs" in r.url and r.request.method == "PUT") as resp:
-            header.get_by_role("button", name="Обучений", exact=True).click()
+            panel.get_by_role("button", name="Обучений", exact=True).click()
         assert resp.value.ok, resp.value.text()
+        customize.click()
         expect(main(auth_page).get_by_text("Обучений", exact=True)).to_have_count(0)
         assert "active_trainings" in hrm_json(hrm_get(auth_page, "/dashboard/prefs"))["hidden_widgets"]
         auth_page.reload()
         expect(tile(auth_page, "Сотрудников")).to_be_visible()
         expect(main(auth_page).get_by_text("Обучений", exact=True)).to_have_count(0)
 
-        header.get_by_role("button", name="Настроить", exact=True).click()
+        customize.click()
         with auth_page.expect_response(lambda r: "/api/hrm/dashboard/prefs" in r.url and r.request.method == "PUT"):
-            header.get_by_role("button", name="Обучений", exact=True).click()
+            panel.get_by_role("button", name="Обучений", exact=True).click()
         expect(tile(auth_page, "Обучений")).to_be_visible()
     finally:
         hrm_put(auth_page, "/dashboard/prefs", {"hidden_widgets": before})

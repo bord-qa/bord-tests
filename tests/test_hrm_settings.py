@@ -30,7 +30,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from helpers.hrm import (screen_action, QA_PREFIX, clean_up, create_employee, create_legal_entity, delete_employee, field, header_button,
-                         hrm_delete, hrm_get, hrm_json, hrm_put, items, open_hrm, sidebar, stamp)
+                         hrm_delete, hrm_get, hrm_json, hrm_put, items, open_hrm, menu_link, menu_names, stamp)
 
 pytestmark = pytest.mark.requires_auth
 
@@ -64,6 +64,11 @@ def main(page: Page):
 
 
 def open_tab(page: Page, tab: str, api: str | None = None):
+    if api == "/custom-fields":  # вкладка по умолчанию: грузится с экраном, клик по открытой повторно не запрашивает
+        with page.expect_response(lambda r: f"/api/hrm{api}" in r.url and r.request.method == "GET") as resp:
+            open_hrm(page, "/admin/settings")
+        assert resp.value.ok, f"{api} → {resp.value.status}"
+        return resp.value.json()
     open_hrm(page, "/admin/settings")
     if api:
         with page.expect_response(lambda r: f"/api/hrm{api}" in r.url and r.request.method == "GET") as resp:
@@ -222,12 +227,12 @@ def test_plugin_job_instructions(auth_page: Page):
         card = main(auth_page).locator("div").filter(has=auth_page.get_by_text("Должностные инструкции", exact=True)).filter(
             has=auth_page.locator("button")).last
         expect(card).to_contain_text("Выключен")
-        expect(sidebar(auth_page).get_by_role("link", name="Должностные инструкции")).to_have_count(0)
+        assert "Должностные инструкции" not in menu_names(auth_page)
         with auth_page.expect_response(lambda r: r.url.endswith("/api/hrm/plugins") and r.request.method == "PUT") as resp:
             card.get_by_role("button").first.click()
         assert resp.value.ok and resp.value.request.post_data_json["job_instructions"] is True
         expect(card).to_contain_text("Включён")
-        link = sidebar(auth_page).get_by_role("link", name="Должностные инструкции", exact=True)
+        link = menu_link(auth_page, "Должностные инструкции")
         expect(link).to_have_attribute("href", "/admin/job-instructions")
     finally:
         hrm_put(auth_page, "/plugins", before)
