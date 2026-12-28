@@ -237,7 +237,8 @@ def test_date_filter_matches_api(monitoring: Page):
     data = crm_get(monitoring, "/audit/feed", {"date_from": day.isoformat(), "date_to": day.isoformat(),
                                                "page": 1, "limit": 50}).json()
     expect(rows(monitoring)).to_have_count(len(data["items"]))
-    expect(monitoring.locator("main h2")).to_have_text(["Вчера"], ignore_case=True)
+    # вчера событий могло не быть (ночной прогон упал) — тогда нет и заголовка дня
+    expect(monitoring.locator("main h2")).to_have_text(["Вчера"] if data["items"] else [], ignore_case=True)
     assert row_entity_ids(monitoring) == [i["entity_id"] for i in data["items"]]
 
 

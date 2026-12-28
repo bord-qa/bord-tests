@@ -160,14 +160,14 @@ def choose_period(page: Page, button: str, date_from: dt.date, date_to: dt.date)
 
 
 def kpi(page: Page, label: str):
-    """Плитка обзора (ссылка или блок): подпись — абзац в шапке плитки рядом с
-    иконкой, значение — следующий абзац; плитка — ближайший предок с обоими."""
-    return page.locator("main p").filter(has_text=re.compile(f"^{re.escape(label)}$")).locator(
-        "xpath=ancestor::*[count(.//p) >= 2][1]")
+    """Плитка обзора (ссылка или блок). С 12.2026: первый блок — подпись с подсказкой и иконка,
+    второй — значение, дальше пояснение («на 500,00 MDL»)."""
+    return page.locator("main span").filter(has_text=re.compile(f"^{re.escape(label)}$")).first.locator(
+        "xpath=ancestor::*[count(./div) >= 2 and ./div[1]//span][2]")
 
 
 def kpi_value(page: Page, label: str):
-    return kpi(page, label).locator("p").nth(1)
+    return kpi(page, label).locator("xpath=./div[2]")
 
 
 def expect_kpis(page: Page, totals: dict):

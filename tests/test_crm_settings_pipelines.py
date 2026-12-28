@@ -381,7 +381,6 @@ def source_counts(page: Page) -> tuple[int, int]:
 
 
 # Кейс: Источник — создание, переименование, скрыть ↔ показать, удаление (уходит в скрытые)
-@pytest.mark.xfail(reason="bord-1185: список после записи иногда отдаёт устаревшие данные (кэш списков CRM)")
 def test_source_lifecycle(settings: Page):
     open_tab(settings, "sources")
     active, hidden = source_counts(settings)
@@ -570,7 +569,6 @@ def test_client_state_create(settings: Page):
 
 
 # Кейс: Правка состояния клиента — окно «Редактировать состояние»
-@pytest.mark.xfail(reason="bord-1185: список после записи иногда отдаёт устаревшие данные (кэш списков CRM)")
 def test_client_state_edit(settings: Page):
     state = create_state(settings)
     open_tab(settings, "client_states")
@@ -589,7 +587,6 @@ def test_client_state_edit(settings: Page):
 
 
 # Кейс: Удаление состояния клиента — «Удалить состояние "…"?» → «Продолжить», удаляется насовсем
-@pytest.mark.xfail(reason="bord-1185: список после записи иногда отдаёт устаревшие данные (кэш списков CRM)")
 def test_client_state_delete(settings: Page):
     state = create_state(settings)
     open_tab(settings, "client_states")

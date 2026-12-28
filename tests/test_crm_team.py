@@ -91,7 +91,9 @@ def open_team(page: Page, tab: str = "Сотрудники"):
 
 def pick(page: Page, option: str, first: bool = False):
     """Вариант в плавающем списке; first — первый из одноимённых (системная роль)."""
-    found = page.locator("div.shadow-xl[style*='position: fixed']").last.get_by_role("button", name=option, exact=True)
+    # у ролей с 12.2026 под названием пояснение («Руководитель Нет прав в CRM») — сверяем начало подписи
+    found = page.locator("div.shadow-xl[style*='position: fixed']").last.get_by_role(
+        "button", name=re.compile(rf"^\s*{re.escape(option)}"))
     (found.first if first else found).click()
 
 
@@ -129,8 +131,8 @@ def test_members_match_api(team: Page):
             expect(row).to_contain_text(f"В CRM действует роль из «Доступов»: {m['crm_role_name']}")
             expect(row.get_by_role("button", name=re.compile("^Роль — "))).to_contain_text(m["role_name"])
             expect(remove).to_be_visible()
-            hint = row.get_by_text("У роли нет прав — сотрудник не откроет ни одного экрана")
-            expect(hint).to_have_count(1 if m["crm_permissions"] == 0 else 0)
+            # права даёт роль из «Доступов», поэтому про пустую роль BORD больше не предупреждают (12.2026)
+            expect(row.get_by_text("У роли нет прав")).to_have_count(0)
         elif m["is_admin"]:  # админ организации без роли из «Доступов» (суперпользователь) — строка заперта
             expect(row).to_contain_text(m["role_name"])
             expect(row).to_contain_text("Администратора ограничить нельзя")
@@ -236,7 +238,9 @@ def test_roles_tab_matches_api(team: Page):
     expect(main).to_contain_text(re.compile(rf"в организации есть {supers} суперпользовател(ь|я|ей)[^а-я]"))
     expect(screen_button(team, "Показать роли других продуктов")).to_contain_text(f"({hidden})")
     for role in shown:
-        card = role_card(team, role["name"]).filter(has_text=str(role["members"]))
+        # тёзки бывают («Наблюдатель» 6 и 4 права) — карточку узнаём ещё и по числу прав
+        rights = f"{len(role['permissions'])} пра" if role["permissions"] else "ничего не может"
+        card = role_card(team, role["name"]).filter(has_text=re.compile(rf"(?<!\d){rights}|{role['members']}{rights}"))
         expect(card.first).to_be_visible()
         text = card.first
         if role["kind"] == "system":

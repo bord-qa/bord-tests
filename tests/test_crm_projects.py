@@ -30,7 +30,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from helpers.crm import (CRM, QA_PREFIX, crm_delete, crm_get, crm_me, crm_post, crm_put, crm_ready, crm_title,
-                         open_crm, plugins_on)
+                         date_inputs, fill_date, open_crm, plugins_on)
 from helpers.ui import screen_button, screen_field
 
 pytestmark = pytest.mark.requires_auth
@@ -217,8 +217,8 @@ def test_stage_validation(projects: Page):
     expect(form).to_contain_text("Назовите этап")
 
     form.locator("input").first.fill("QA этап")
-    form.locator("input[type=date]").nth(0).fill("2026-11-10")
-    form.locator("input[type=date]").nth(1).fill("2026-11-01")
+    fill_date(date_inputs(form).nth(0), "2026-11-10")
+    fill_date(date_inputs(form).nth(1), "2026-11-01")
     form.get_by_role("button", name="Сохранить", exact=True).click()
     expect(form).to_contain_text("Конец этапа раньше начала")
 
@@ -233,8 +233,8 @@ def test_add_stage(projects: Page):
     name = f"QA этап {tag()}"
     form = stage_form(projects)
     form.locator("input").first.fill(name)
-    form.locator("input[type=date]").nth(0).fill("2026-11-10")
-    form.locator("input[type=date]").nth(1).fill("2026-11-20")
+    fill_date(date_inputs(form).nth(0), "2026-11-10")
+    fill_date(date_inputs(form).nth(1), "2026-11-20")
 
     with projects.expect_response(lambda r: f"/projects/{project['id']}/stages" in r.url
                                   and r.request.method == "POST") as resp:
@@ -359,7 +359,7 @@ def test_payment_flow(projects: Page):
     screen_field(projects, "15000.00").fill("1000")
     # срок — в будущем: этап с прошедшим сроком показывается просроченным, а не «Не оплачен»
     # (до 18.11 тут была зашита дата 2026-11-15)
-    main.locator("input[type=date]").fill((dt.date.today() + dt.timedelta(days=30)).isoformat())
+    fill_date(date_inputs(main), dt.date.today() + dt.timedelta(days=30))
     with projects.expect_response(lambda r: f"/projects/{project['id']}/payments" in r.url
                                   and r.request.method == "POST") as resp:
         screen_button(projects, "Добавить", exact=True).click()

@@ -29,7 +29,8 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from helpers.crm import CRM, QA_PREFIX, crm_delete, crm_get, crm_post, open_crm, plugins_on, sidebar
+from helpers.crm import CRM, QA_PREFIX, crm_delete, crm_get, crm_post, open_crm, plugins_on, rail_groups
+from helpers.rail import open_group
 from helpers.ui import screen_button
 
 pytestmark = pytest.mark.requires_auth
@@ -148,10 +149,13 @@ def send_reply(page: Page, dialog_id: int, text: str):
 
 # Кейс: Плагин включён — в меню «Входящие» и «Все переписки»
 def test_menu_items(chat: Page):
-    menu = sidebar(chat)
-    # с 08.11 в пункте счётчик непрочитанных: «Входящие 30»
-    expect(menu.get_by_role("link", name=re.compile(r"^Входящие(\s*\d+\+?)?$"))).to_be_visible()
-    expect(menu.get_by_role("link", name="Все переписки", exact=True)).to_be_visible()
+    # с 12.2026 «Все переписки» — вложенный пункт «Входящих» в группе «Работа»
+    work = open_group(chat, rail_groups(chat).first)
+    expect(work.locator("a[href='/admin/crm/inbox']")).to_contain_text("Входящие")
+    unfold = work.get_by_role("button", name="Раскрыть").first
+    if unfold.is_visible():  # на экране из этого списка он уже раскрыт («Свернуть»)
+        unfold.click()
+    expect(work.locator(f"a[href='{PAGE}']")).to_contain_text("Все переписки")
 
 
 # Кейс: Настройки виджета — название канала и приветствие; чужой ключ отбивается

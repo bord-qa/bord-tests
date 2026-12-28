@@ -3,14 +3,11 @@
 Снято 27.10.2026:
 - вход только по SSO из app.bord.one (helpers/crm.py), в шапке организация
   «BORD QA · enterprise» и кнопка пользователя «maxim.turcan1»;
-- меню слева: Работа (Сделки, Клиенты, Задачи, Календарь), Настройка (Рабочие
-  процессы, Шаблоны заказа — с 12.11, Автоматизации), Аналитика (Отчёты, Офис звонков — с 17.11, Отчёт по времени, Мониторинг),
-  Администрирование (Оплата и подписки → app.bord.one/admin/subscription/billing
-  в новой вкладке — с 04.11 вместо «Баланс ИИ-анализа», старый /admin/crm/wallet
-  уводит туда же; Команда, Настройки, Плагины, Документация → help.bord.one/crm/). Разделы плагинов (Лиды, Компании,
-  Проекты, Бронирование…) в BORD QA выключены и в меню не видны;
+- меню — полоса групп слева (редизайн ~12.12, helpers/rail.py): Работа, Брони, Проекты и поддержка, Маркетинг
+  (сразу ссылка), Настройка, Аналитика, Администрирование; пункты — в списке по клику. Пункты и группы плагинов
+  видны, только когда плагин включён (expected_menu). «Классическое меню» внизу возвращает подписанную панель;
 - заголовок вкладки — «<Раздел> · BORD CRM»;
-- язык RU/RO/EN внизу меню → PUT /api/crm/user-prefs/me {ui_lang} (хранится
+- язык RU/RO/EN в шапке → PUT /api/crm/user-prefs/me {ui_lang} (хранится
   на сервере у пользователя, поэтому тест возвращает RU в любом исходе).
 """
 import re
@@ -18,7 +15,7 @@ import re
 import pytest
 from playwright.sync_api import Page, Response, expect
 
-from helpers.crm import CRM, crm_get, crm_put, crm_title, open_crm, sidebar
+from helpers.crm import CRM, crm_get, crm_put, crm_title, menu_items, menu_link, open_crm
 
 pytestmark = pytest.mark.requires_auth
 
@@ -42,8 +39,27 @@ SECTIONS = {
     "/admin/plugins": "Плагины",
 }
 BILLING = "https://app.bord.one/admin/subscription/billing"
-_names = list(SECTIONS.values())
-MENU = _names[:_names.index("Команда")] + ["Оплата и подписки"] + _names[_names.index("Команда"):] + ["Документация"]
+DOCS = "https://help.bord.one/crm/"
+
+
+def expected_menu(on: dict) -> dict[str, list[str]]:
+    """Меню по группам: пункты ядра и включённых плагинов (плагины в BORD QA включают и другие люди)."""
+    def pick(*entries):  # строка — пункт ядра, (плагин, пункт) — пункт плагина
+        return [e if isinstance(e, str) else e[1] for e in entries if isinstance(e, str) or on.get(e[0])]
+
+    groups = {
+        "Работа": pick("Входящие", ("leads", "Лиды"), "Сделки", "Реестр сделок", ("ecom_catalog", "Магазин"), "Клиенты",
+                       "Задачи", "Свободные задачи", "Календарь", ("objects", "Объекты"), ("objects", "Подбор")),
+        "Брони": pick(("booking", "Бронирование"), ("certificates", "Сертификаты"), ("booking", "Цены"),
+                      ("booking", "Заведения и залы")),
+        "Проекты и поддержка": pick(("projects", "Проекты"), ("projects", "Нагрузка")),
+        "Маркетинг": ["Маркетинг"],
+        "Настройка": pick(("booking", "Справочники"), "Рабочие процессы", "Шаблоны заказа", "Автоматизации",
+                          ("chat_bot", "Чат-бот")),
+        "Аналитика": ["Отчёты", "Офис звонков", "Отчёт по времени", "Мониторинг"],
+        "Администрирование": ["Оплата и подписки", "Команда", "Настройки", "Переезд в BORD", "Плагины", "Документация"],
+    }
+    return {group: names for group, names in groups.items() if names}
 
 
 # Кейс: CRM открывается из сессии BORD с организацией BORD QA
@@ -58,41 +74,17 @@ def test_crm_opens_with_org(auth_page: Page):
     assert me.ok, f"API CRM не пускает с токеном SSO: {me.status}"
 
 
-# Кейс: Меню CRM — все разделы ядра на месте
+# Кейс: Меню CRM — группы полосы слева и их пункты: ядро + включённые плагины; адреса разделов верные
 def test_crm_menu(auth_page: Page):
     open_crm(auth_page)
-
-    links = sidebar(auth_page).locator("nav a")
-    # с 08.11 «Входящие» — первый пункт ядра, со счётчиком непрочитанных («Входящие36»);
-    # плагин «Проекты», если он включён в BORD QA, добавляет «Проекты» и «Нагрузка»
-    menu = [re.compile(r"^Входящие[\d+]*$")] + MENU  # счётчик до «99+»
-    # с ~20.11 «Свободные задачи» — пункт ядра сразу после «Задач»; у «Задач» счётчики («Задачи34»)
-    at = menu.index("Задачи")
-    menu[at:at + 1] = [re.compile(r"^Задачи[\d+]*$"), "Свободные задачи"]
     plugins = {p["plugin_key"]: p["is_enabled"] for p in crm_get(auth_page, "/plugins/").json()}
-    # с 10.11 так же плагин «Объекты» (включён в BORD QA) — «Объекты» и «Подбор» сразу после «Календаря»
-    at = menu.index("Календарь") + 1
-    if plugins.get("projects"):
-        menu[at:at] = ["Проекты", "Нагрузка"]
-    if plugins.get("objects"):
-        menu[at:at] = ["Объекты", "Подбор"]
-    # плагины, которые в BORD QA включают и другие (25.11 включены): «Лиды» после «Входящих»,
-    # «Магазин» (каталог ECOM) после «Сделок», «Чат-бот» после «Автоматизаций»
-    # «Бронирование» (11.12 включён в BORD QA; блок test_crm_booking включает его сам) — 4 пункта
-    # перед «Рабочими процессами», у «Бронирования» счётчик («Бронирование6»)
-    if plugins.get("booking"):
-        at = menu.index("Рабочие процессы")
-        menu[at:at] = [re.compile(r"^Бронирование\d*$"), "Цены", "Заведения и залы", "Справочники"]
-    if plugins.get("chat_bot"):
-        menu.insert(menu.index("Автоматизации") + 1, "Чат-бот")
-    if plugins.get("ecom_catalog"):
-        menu.insert(menu.index("Реестр сделок") + 1, "Магазин")
-    if plugins.get("leads"):
-        menu.insert(1, "Лиды")
-    expect(links).to_have_text(menu)
-    expect(sidebar(auth_page).get_by_role("link", name="Документация")).to_have_attribute(
-        "href", "https://help.bord.one/crm/")
-    expect(sidebar(auth_page).get_by_role("link", name="Оплата и подписки")).to_have_attribute("href", BILLING)
+
+    menu = menu_items(auth_page)
+
+    assert {group: [name for name, _ in links] for group, links in menu.items()} == expected_menu(plugins)
+    hrefs = {name: href for links in menu.values() for name, href in links}
+    assert {title: hrefs[title] for title in SECTIONS.values()} == {title: path for path, title in SECTIONS.items()}
+    assert (hrefs["Документация"], hrefs["Оплата и подписки"]) == (DOCS, BILLING)
 
 
 # Кейс: Раздел CRM открывается без ошибок API
@@ -119,26 +111,26 @@ def test_crm_section_opens(auth_page: Page, path):
 def test_crm_menu_navigation(auth_page: Page):
     open_crm(auth_page, "/admin/crm/reports")
 
-    sidebar(auth_page).get_by_role("link", name="Клиенты", exact=True).click()
+    menu_link(auth_page, "Клиенты").click()
     expect(auth_page).to_have_url(CRM + "/admin/crm/contacts")
     expect(auth_page).to_have_title(crm_title("Клиенты · BORD CRM"))
-    sidebar(auth_page).locator('nav a[href="/admin/crm/tasks"]').click()  # в имени ссылки счётчики и «Мои»
+    menu_link(auth_page, "Задачи").click()
     expect(auth_page).to_have_url(CRM + "/admin/crm/tasks")
 
 
 # Кейс: Язык интерфейса RU → EN → RU, выбор хранится у пользователя
 def test_crm_language_switch(auth_page: Page):
     open_crm(auth_page, "/admin/crm/contacts")
-    menu = sidebar(auth_page)
+    header = auth_page.locator("header:visible").first  # RU / RO / EN с 12.2026 в шапке (были внизу меню)
     try:
         with auth_page.expect_response(lambda r: "/user-prefs/me" in r.url and r.request.method == "PUT") as resp:
-            menu.get_by_role("button", name="EN", exact=True).click()
+            header.get_by_role("button", name="EN", exact=True).click()
         assert resp.value.ok, f"смена языка: {resp.value.status}"
-        expect(menu.get_by_role("link", name="Deals", exact=True)).to_be_visible()
+        expect(menu_link(auth_page, "Deals")).to_be_visible()
         expect(auth_page).to_have_title(crm_title("Clients · BORD CRM"))
         assert crm_get(auth_page, "/user-prefs/me").json().get("ui_lang") == "en"
 
-        menu.get_by_role("button", name="RU", exact=True).click()
-        expect(menu.get_by_role("link", name="Сделки", exact=True)).to_be_visible()
+        header.get_by_role("button", name="RU", exact=True).click()
+        expect(menu_link(auth_page, "Сделки")).to_be_visible()
     finally:
         crm_put(auth_page, "/user-prefs/me", {"ui_lang": "ru"})

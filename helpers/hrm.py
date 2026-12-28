@@ -22,6 +22,8 @@ import re
 
 from playwright.sync_api import APIResponse, Page, TimeoutError as PlaywrightTimeout, expect
 
+from helpers.rail import menu_items, menu_link, menu_names, open_group, rail, rail_groups  # noqa: F401 — меню для тестов HRM
+
 HRM = "https://hrm.bord.one"
 EXCHANGE = "https://app.bord.one/api/admin/sso/exchange?module=hrm"
 QA_PREFIX = "QA Autotest"
@@ -101,58 +103,6 @@ def person_name(emp: dict) -> str:
 def items(data):
     """Списки HRM приходят то массивом, то {items: [...]}."""
     return data["items"] if isinstance(data, dict) and "items" in data else data
-
-
-def rail(page: Page):
-    """Меню HRM. С ~12.12.2026 это узкая полоса слева: логотип, кнопки групп, «Инструкции», аватар;
-    пункты группы — во всплывающем списке по клику (flyout). Прежний aside остался мобильным меню и на
-    десктопе скрыт: get_by_role в нём ничего не находит, и проверка «пункта нет» проходила бы впустую."""
-    return page.locator("nav[aria-label='BORD HRM']:visible")
-
-
-def flyout(page: Page):
-    return page.locator("#bord-nav-flyout")
-
-
-def rail_groups(page: Page):
-    return rail(page).locator("button[aria-controls='bord-nav-flyout']")
-
-
-def open_group(page: Page, button):
-    """Раскрыть группу меню (кнопка из rail_groups) и дождаться её пунктов."""
-    if button.get_attribute("aria-expanded") != "true":
-        button.click()
-    expect(button).to_have_attribute("aria-expanded", "true")
-    expect(flyout(page).get_by_role("menuitem").first).to_be_visible()
-    return flyout(page)
-
-
-def menu_items(page: Page) -> dict[str, list[tuple[str, str]]]:
-    """Всё меню, как его видит человек: {группа: [(пункт, адрес)]}."""
-    expect(rail_groups(page).first).to_be_visible()
-    result = {}
-    for i in range(rail_groups(page).count()):
-        button = rail_groups(page).nth(i)
-        links = open_group(page, button).get_by_role("menuitem")
-        result[button.inner_text().strip()] = [(a.inner_text().strip(), a.get_attribute("href")) for a in links.all()]
-    page.keyboard.press("Escape")
-    return result
-
-
-def menu_link(page: Page, name: str):
-    """Открыть группу с пунктом name и вернуть его ссылку. Пункты плагинов появляются не сразу — до 3 обходов."""
-    expect(rail_groups(page).first).to_be_visible()
-    for _ in range(3):
-        for i in range(rail_groups(page).count()):
-            link = open_group(page, rail_groups(page).nth(i)).get_by_role("menuitem", name=name, exact=True)
-            if link.count():
-                return link
-        page.wait_for_timeout(1_000)
-    raise AssertionError(f"в меню HRM нет пункта «{name}»: {menu_items(page)}")
-
-
-def menu_names(page: Page) -> list[str]:
-    return [name for links in menu_items(page).values() for name, _ in links]
 
 
 def screen_title(page: Page):

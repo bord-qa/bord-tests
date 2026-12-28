@@ -36,12 +36,12 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from helpers.crm import CRM, QA_PREFIX, crm_delete, crm_get, crm_me, crm_post, crm_ready, open_crm
+from helpers.crm import CRM, QA_PREFIX, crm_delete, crm_get, crm_me, crm_post, crm_ready, date_inputs, fill_date, open_crm
 
 pytestmark = pytest.mark.requires_auth
 
 PAGE = "/admin/crm/tasks"
-BUCKETS = ["Просроченные", "Сегодня", "Завтра", "Эта неделя", "Позже", "Без срока"]
+BUCKETS = ["Новые лиды", "Просроченные", "Сегодня", "Завтра", "Эта неделя", "Позже", "Без срока"]
 
 
 def tag() -> str:
@@ -177,7 +177,7 @@ def test_create_task_via_form(tasks: Page):
     form.get_by_role("button", name="— Не назначен —").click()
     pick(tasks, me_name(tasks))
     # поля даты по порядку: начало, срок, факт. начата, факт. сделана
-    form.locator("input[type=date]").nth(1).fill(server_today(tasks).isoformat())
+    fill_date(date_inputs(form).nth(1), server_today(tasks))
     with task_post(tasks) as resp:
         form.get_by_role("button", name="Создать", exact=True).click()
     assert resp.value.status == 201, resp.value.text()
@@ -343,7 +343,7 @@ def test_archive_and_restore(tasks: Page):
     confirm = overlay(tasks, "Архивировать задачу?")
     expect(confirm).to_contain_text("вернуть можно из фильтра «Архивные»")
     with tasks.expect_response(lambda r: r.url.endswith(f"/api/crm/tasks/{t['id']}") and r.request.method == "DELETE") as resp:
-        confirm.get_by_role("button", name="Продолжить").click()
+        confirm.get_by_role("button", name="Архивировать", exact=True).click()
     assert resp.value.ok, resp.value.text()
     assert crm_get(tasks, f"/tasks/{t['id']}").json()["is_archived"] is True
     reload_board(tasks)

@@ -25,7 +25,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from helpers.crm import (CRM, QA_PREFIX, crm_delete, crm_get, crm_post, crm_put, open_crm,
-                         plugins_on, sidebar)
+                         plugins_on, menu_link, menu_ready)
 
 pytestmark = pytest.mark.requires_auth
 
@@ -116,9 +116,8 @@ def reload_venues(page: Page):
 
 # Кейс: Плагин включён — в меню есть «Бронирование» и «Цены»
 def test_menu_items(booking: Page):
-    menu = sidebar(booking)
-    expect(menu.get_by_role("link", name="Бронирование", exact=True)).to_be_visible()
-    expect(menu.get_by_role("link", name="Цены", exact=True)).to_be_visible()
+    for name in ("Бронирование", "Цены"):
+        expect(menu_link(booking, name)).to_be_visible()
 
 
 # Кейс: Список заведений совпадает с API
@@ -265,7 +264,7 @@ def test_sections_open(booking: Page, section, text):
                if "/api/crm/" in r.url and r.status >= 500 else None)
 
     booking.goto(f"{CRM}/admin/crm/booking/{section}")
-    expect(sidebar(booking).get_by_role("link", name="Сделки", exact=True)).to_be_visible(timeout=20_000)
+    menu_ready(booking)
     if text and not crm_get(booking, "/reservations/blacklist").json()["items"]:
         expect(booking.get_by_text(text)).to_be_visible()
     booking.wait_for_timeout(1_000)
@@ -319,7 +318,7 @@ def test_booking_without_syrve(booking: Page):
     assert crm_put(booking, "/plugins/syrve", {"is_enabled": False}).ok
     try:
         booking.goto(f"{CRM}/admin/crm/booking/calendar")
-        expect(sidebar(booking).get_by_role("link", name="Сделки", exact=True)).to_be_visible(timeout=20_000)
+        menu_ready(booking)
         booking.wait_for_timeout(2_000)
         main = booking.locator("main")
         expect(main.get_by_text("Plugin 'syrve' is not enabled")).to_have_count(0, timeout=1_000)

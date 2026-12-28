@@ -26,7 +26,6 @@ import re
 
 import pytest
 from playwright.sync_api import Page, expect
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from helpers.crm import CRM, QA_PREFIX, crm_delete, crm_get, crm_me, crm_post, crm_put, open_crm
 from helpers.ui import screen_field
@@ -176,7 +175,7 @@ def test_search_keyboard(crm: Page):
     expect(crm.get_by_role("heading", name=deal["title"], level=2)).to_be_visible()
 
 
-# Кейс: Клик по задаче в поиске — боковая панель «Задача» поверх текущей страницы, «Открыть полностью» ведёт в задачи
+# Кейс: Клик по задаче в поиске — боковая панель «Задача» поверх текущей страницы, «Открыть полностью» — полное окно задачи
 def test_search_opens_task(crm: Page):
     task = make_task(crm, tag())
     open_crm(crm)
@@ -188,15 +187,11 @@ def test_search_opens_task(crm: Page):
     panel = crm.locator("div.fixed.inset-0.justify-end").filter(has_text="Открыть полностью").last
     expect(panel).to_contain_text(task["title"], timeout=20_000)
     panel.get_by_text("Открыть полностью").click()
-    full = re.compile(rf"/admin/crm/tasks\?.*\btask={task['id']}\b")
-    try:
-        crm.wait_for_url(full, timeout=5_000)
-    except PlaywrightTimeoutError:
-        # с 12.11 кнопка только закрывает панель и оставляет «Отчёты» (?tab=overview)
-        if "/admin/crm/reports" in crm.url and "panel=" not in crm.url:
-            pytest.xfail("bord-320: «Открыть полностью» в панели задачи закрывает панель вместо перехода")
-        raise
-    expect(crm).to_have_url(full)
+    # с 11.11 (bord-320, так задумано) — полное окно задачи поверх той же страницы, панель закрывается
+    window = crm.locator("[data-task-full-window] div.fixed.inset-0").first  # у самой обёртки нулевая высота
+    expect(window).to_be_visible(timeout=15_000)
+    expect(window).to_contain_text(task["title"])
+    expect(crm).to_have_url(re.compile(r"/admin/crm/reports(?!.*panel=)"))
 
 
 # Кейс: Нет совпадений — «Ничего не найдено»; Esc закрывает палитру

@@ -22,6 +22,7 @@
 Плагин включается на время блока, своя воронка удаляется после него, правило
 выключается (насовсем не удаляется, bord-2) и переиспользуется.
 """
+import datetime as dt
 import random
 import re
 
@@ -104,7 +105,11 @@ def leads(auth_page: Page, pipeline: dict):
     clean_forms(auth_page)
     delete_pipeline_deals(auth_page, pipeline["id"])
     contacts = crm_get(auth_page, "/contacts/", {"search": QA_PREFIX, "limit": 200})
-    ids = [c["id"] for c in contacts.json()["items"] if c["first_name"].startswith(QA_PREFIX)] if contacts.ok else []
+    # форма делит имя на части («QA» + «Autotest заявка …»), поэтому сверяем полное; чистим только сегодняшние
+    today = f"{dt.datetime.now(dt.timezone.utc):%Y-%m-%d}"
+    ids = [c["id"] for c in contacts.json()["items"]
+           if f"{c['first_name']} {c.get('last_name') or ''}".startswith(QA_PREFIX)
+           and c["created_at"].startswith(today)] if contacts.ok else []
     if ids:
         crm_post(auth_page, "/bulk/contacts/delete", {"contact_ids": ids})
 

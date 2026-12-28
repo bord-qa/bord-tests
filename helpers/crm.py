@@ -13,10 +13,13 @@
 контекстом страницы, так что API видит ту же организацию, что и экран.
 Ответы API — эталон для сверки экранов и способ прибрать за тестом.
 """
+import os
 import re
 
 from playwright.sync_api import APIResponse, Page, expect
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+from helpers.rail import menu_items, menu_link, menu_names, rail, rail_groups  # noqa: F401 — меню для тестов CRM
 
 # с 12.2026 CRM ставит в начало заголовка вкладки число непрочитанных «Входящих»:
 # «(99) Настройки · BORD CRM»; появляется, когда догрузится счётчик, — может быть, а может и нет
@@ -33,7 +36,8 @@ EXCHANGE = "https://app.bord.one/api/admin/sso/exchange?module=crm"
 # Ответственным в тестах ставим только тест-учётку: в команде CRM BORD QA
 # состоит живой человек (turcan.maxim@alsodev.com, ID 1244 — на нём стартовые
 # примеры), назначение на него уйдёт ему уведомлением.
-QA_PREFIX = "QA Autotest"
+# свой префикс у каждой дорожки, если файлы CRM гоняют параллельно: уборка удаляет всё по префиксу
+QA_PREFIX = os.environ.get("QA_PREFIX", "QA Autotest")
 QA_ORG = 42  # организация BORD QA
 
 
@@ -64,24 +68,46 @@ def _headers(page: Page) -> dict:
     return {"Authorization": f"Bearer {crm_token(page)}"}
 
 
+def _call(page: Page, method: str, path: str, **kw) -> APIResponse:
+    """Запрос к API CRM. При всплеске запросов перед CRM встаёт Cloudflare (429, «error 1015») — такой запрос
+    до сервера не дошёл, поэтому повторять безопасно любой метод: до 4 попыток с растущей паузой."""
+    for attempt in range(4):
+        resp = getattr(page.request, method)(CRM + "/api/crm" + path, headers=_headers(page), **kw)
+        if resp.status != 429 or attempt == 3:
+            break
+        page.wait_for_timeout(5_000 * (attempt + 1))
+    return resp
+
+
 def crm_get(page: Page, path: str, params: dict | None = None) -> APIResponse:
-    return page.request.get(CRM + "/api/crm" + path, headers=_headers(page), params=params)
+    return _call(page, "get", path, params=params)
 
 
 def crm_post(page: Page, path: str, data: dict | list) -> APIResponse:
-    return page.request.post(CRM + "/api/crm" + path, headers=_headers(page), data=data)
+    return _call(page, "post", path, data=data)
 
 
 def crm_put(page: Page, path: str, data: dict) -> APIResponse:
-    return page.request.put(CRM + "/api/crm" + path, headers=_headers(page), data=data)
+    return _call(page, "put", path, data=data)
 
 
 def crm_patch(page: Page, path: str, data: dict) -> APIResponse:
-    return page.request.patch(CRM + "/api/crm" + path, headers=_headers(page), data=data)
+    return _call(page, "patch", path, data=data)
 
 
 def crm_delete(page: Page, path: str) -> APIResponse:
-    return page.request.delete(CRM + "/api/crm" + path, headers=_headers(page))
+    return _call(page, "delete", path)
+
+
+def date_inputs(scope):
+    """Поля даты формы по порядку (с 12.2026 — свой вид «дд.мм.гггг», см. fill_date)."""
+    return scope.locator("input[data-date-hint], input[type=date]")
+
+
+def fill_date(field, day):
+    """Вписать дату: до фокуса поле — readonly-текст «дд.мм.гггг», по фокусу становится обычным type=date."""
+    field.focus()
+    field.fill(day if isinstance(day, str) else day.isoformat())
 
 
 def plugins_on(browser, state, context_args, *keys):
@@ -112,8 +138,9 @@ def plugins_on(browser, state, context_args, *keys):
     assert not left_on, "плагины не выключились после блока:\n" + "\n".join(left_on)
 
 
-def sidebar(page: Page):
-    return page.locator("aside")
+def menu_ready(page: Page, timeout: float = 20_000):
+    """Меню CRM нарисовано — значит, SSO прошёл и организация загружена."""
+    expect(rail_groups(page).first).to_be_visible(timeout=timeout)
 
 
 def crm_ready(page: Page, timeout: float = 20_000):
@@ -147,6 +174,6 @@ def until_loaded(page: Page, action, loaded, attempts: int = 3):
 def open_crm(page: Page, path: str = "/admin/crm/reports"):
     """Открыть раздел CRM и дождаться интерфейса организации (SSO прошёл)."""
     page.goto(CRM + path)
-    expect(sidebar(page).get_by_role("link", name="Сделки", exact=True)).to_be_visible(timeout=20_000)
+    menu_ready(page)
     crm_ready(page)
     return page

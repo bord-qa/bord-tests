@@ -396,7 +396,6 @@ def card_field(page: Page, name: str):
 
 
 # Кейс: Свои поля на каждой вкладке = API — название, номер поля
-@pytest.mark.xfail(reason="bord-1185: список после записи иногда отдаёт устаревшие данные (кэш списков CRM)")
 @pytest.mark.parametrize("entity", ["contact", "deal", "task"])
 def test_fields_match_api(settings: Page, entity):
     mine = create_field(settings, entity)
@@ -414,7 +413,6 @@ def test_fields_match_api(settings: Page, entity):
 
 
 # Кейс: Поле-список через форму — «Создать» без названия неактивна; колонка в списке клиентов и значение в карточке
-@pytest.mark.xfail(reason="bord-1185: список после записи иногда отдаёт устаревшие данные (кэш списков CRM)")
 def test_create_select_field_and_fill_in_card(settings: Page):
     open_fields(settings, "contact")
     screen_button(settings, "Поле", exact=True).click()
@@ -474,7 +472,6 @@ def test_deal_field_in_deal_card(settings: Page):
 
 
 # Кейс: Переименование поля — окно «Поле», тип после создания не меняется
-@pytest.mark.xfail(reason="bord-1185: список после записи иногда отдаёт устаревшие данные (кэш списков CRM)")
 def test_edit_field(settings: Page):
     field = create_field(settings)
     open_fields(settings)
@@ -494,7 +491,6 @@ def test_edit_field(settings: Page):
 
 
 # Кейс: Стрелка «ниже» меняет поля местами — порядок в API тот же
-@pytest.mark.xfail(reason="bord-1185: список после записи иногда отдаёт устаревшие данные (кэш списков CRM)")
 def test_reorder_fields(settings: Page):
     # свои поля — в самый конец списка и подряд: «ниже» меняет поле с соседом снизу,
     # а в BORD QA есть чужие поля (с 12.11 «Код в 1С», sort=0) — при sort=0/1 оно вставало между нашими
@@ -518,7 +514,6 @@ def test_reorder_fields(settings: Page):
 
 
 # Кейс: Поле в архив — пропадает из карточки, «Вернуть из архива» возвращает
-@pytest.mark.xfail(reason="bord-1185: список после записи иногда отдаёт устаревшие данные (кэш списков CRM)")
 def test_archive_field_hides_from_card(settings: Page):
     field = create_field(settings)
     contact = create_contact(settings)
@@ -656,8 +651,10 @@ def test_report_currency_eur(settings: Page):
 # --- доска сделок: порядок и карточка ----------------------------------------
 
 # Кейс: Порядок карточек по умолчанию «По задачам» сохраняется на организацию
-@pytest.mark.xfail(reason="bord-1185: список после записи иногда отдаёт устаревшие данные (кэш списков CRM)")
 def test_board_sort_default(settings: Page):
+    # сохраняется только смена значения, а в организации уже может стоять «По задачам» — начинаем с другого
+    # (исходное возвращает фикстура)
+    assert crm_put(settings, "/settings/board-sort", {"board_sort": "activity"}).ok
     open_tab(settings, "pipeline")
     picker = settings.get_by_role("button", name="Порядок карточек на доске по умолчанию")
     picker.click()
@@ -674,7 +671,6 @@ def test_board_sort_default(settings: Page):
 
 
 # Кейс: «Карточка на доске» — скрытая «Сумма» пропадает с карточки сделки на доске и возвращается
-@pytest.mark.xfail(reason="bord-1185: список после записи иногда отдаёт устаревшие данные (кэш списков CRM)")
 def test_card_fields_hide_amount(settings: Page):
     deal = create_deal(settings, amount=777)
     open_tab(settings, "pipeline")

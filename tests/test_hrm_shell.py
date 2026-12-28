@@ -140,7 +140,7 @@ def test_language_switch(auth_page: Page):
         expect(screen_title(auth_page)).to_have_attribute("title", "Angajați")
         expect(auth_page.locator("html")).to_have_attribute("lang", "ro")
         for i, names in enumerate(RO_MENU):
-            links = open_group(auth_page, rail_groups(auth_page).nth(i)).get_by_role("menuitem")
+            links = open_group(auth_page, rail_groups(auth_page).nth(i)).locator("a[href]")
             expect(links.first).to_have_text(names[0])
             for name in names:
                 expect(links.filter(has_text=name).first).to_be_visible()
