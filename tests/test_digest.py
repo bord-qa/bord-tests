@@ -42,7 +42,11 @@ def test_settings_blocks_people_match_api(digest):
         line = main.locator("label, div").filter(has_text=block["title"]).filter(has_text=block["module_label"]).last
         expect(line, block["key"]).to_be_visible()
     # «Люди» — участники организации под теми же именами, что в фильтре журнала действий
-    for person in api_get(page, "/api/admin/audit-journal/filters").json()["people"]:
+    # (кроме ещё не вошедших: у учёток без пароля доступа нет, сводку им не шлют)
+    no_access = {u["id"] for u in api_get(page, "/api/admin/auth/users").json() if not u["has_password"]}
+    people = [p for p in api_get(page, "/api/admin/audit-journal/filters").json()["people"] if p["id"] not in no_access]
+    assert people
+    for person in people:
         expect(main.get_by_text(person["name"], exact=True).first, person["name"]).to_be_visible()
 
 

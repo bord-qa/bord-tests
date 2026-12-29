@@ -276,10 +276,12 @@ def test_switch_view_classic_and_back(one: Page):
     open_one(one)
     menu_bar(one).get_by_role("link", name="Обычный вид BORD").click()
     expect(one).to_have_url("https://app.bord.one/admin")
-    expect(one.locator("aside").get_by_role("link", name="Единое окно")).to_be_visible(timeout=20_000)
+    # с 12.2026 вместо бокового меню — рельс, «Единое окно» — значок внизу него (в aside — скрытая мобильная копия)
+    back = one.locator("a[href='/admin/one']:visible").first
+    expect(back).to_be_visible(timeout=20_000)
     assert view() == "classic"
 
-    one.locator("aside").get_by_role("link", name="Единое окно").click()
+    back.click()
     expect(one).to_have_url(ONE)
     assert view() == "one"
     try:

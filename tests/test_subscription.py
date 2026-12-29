@@ -80,9 +80,11 @@ def test_subscriptions_match_api(billing):
     modules = priced(data)
     assert modules, "в BORD QA нет модулей с ценой — проверять нечего"
 
-    # строки «Подписок» рисуются из /billing → after_trial; каждая должна быть модулем из /api/subscription
-    billed = api_get(page, BILLING_API).json()["after_trial"]
-    expect(page.locator("main li").filter(has_text="Оплатить картой")).to_have_count(len(billed))
+    # строки «Подписок» рисуются из /billing: after_trial (пробные, «Оплатить картой») и modules (уже платные —
+    # с 17.12 «Кадры»); каждая должна быть модулем из /api/subscription
+    bills = api_get(page, BILLING_API).json()
+    expect(page.locator("main li").filter(has_text="Оплатить картой")).to_have_count(len(bills["after_trial"]))
+    billed = bills["after_trial"] + bills["modules"]
     orphan = sorted({b["key"] for b in billed} - {m["key"] for m in modules})
     for module in modules:
         price = module["price"]
@@ -100,7 +102,8 @@ def test_subscriptions_match_api(billing):
             # «пользователь» пишется «чел.», остальные единицы — как в API
             unit = "чел." if price["unit_name"] == "пользователь" else price["unit_name"]
             expect(cell(row, "Пользователи"), module["key"]).to_have_text(f"{price['units']} {unit}")
-            expect(cost).to_contain_text(re.compile(rf"{price['units']} ×\s+{lei(price['unit_bani'])}\s+лей"))
+            if not price.get("subscribed"):  # у платной подписки — только сумма
+                expect(cost).to_contain_text(re.compile(rf"{price['units']} ×\s+{lei(price['unit_bani'])}\s+лей"))
     if orphan == ["cms"]:
         pytest.xfail("bord-669: подписка CMS есть в биллинге, модуля CMS нет в «Модулях» и /api/subscription")
     assert not orphan, f"подписки без модуля в /api/subscription: {orphan}"
@@ -113,7 +116,8 @@ def test_subscription_buttons(billing):
     for module in priced(data):
         row = subscription(page, module)
         plans = module["price"].get("plans") or []
-        expect(row.get_by_role("button", name="Оплатить картой"), module["key"]).to_have_count(1)
+        expect(row.get_by_role("button", name="Оплатить картой"), module["key"]).to_have_count(
+            0 if module["price"].get("subscribed") else 1)  # платная подписка списывается с баланса
         expect(row.get_by_role("button", name="Отменить"), module["key"]).to_have_count(1)
         expect(row.get_by_role("button", name="Сменить тариф"), module["key"]).to_have_count(1 if len(plans) > 1 else 0)
 

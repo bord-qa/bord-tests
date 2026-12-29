@@ -211,9 +211,11 @@ def test_builtin_bord_system_lists_org_members(security: Page):
 
     # Сотрудники HRM без почты тоже попадают во «BORD» (login "", holder_id null), реестр сверяется с участниками
     # раз в час (hh:15) — их число плавает от чужих ручных проверок и уборки HRM. Сверяем участников с почтой.
-    with_email = {u["email"] for u in users if u["email"]}
+    # Учётки без пароля («Без доступа — нужно пригласить» в «Команде») войти не могут — в реестре их нет.
+    users = [u for u in users if u["email"] and u["has_password"]]
+    with_email = {u["email"] for u in users}
     assert {g["login"] for g in bord if g["login"]} == with_email
-    for user in (u for u in users if u["email"]):
+    for user in users:
         line = rows(security, user["email"])
         expect(line).to_contain_text("BORD")
         expect(line).to_contain_text("авто")

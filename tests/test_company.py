@@ -61,6 +61,12 @@ class CompanyForm:
         self.saved = main.get_by_text("Сохранено", exact=True)
 
     def submit(self):
+        # с 12.2026 недописанный ввод прошлого раза предлагают вернуть плашкой внизу, она появляется с задержкой
+        # и закрывает «Сохранить» (bord-1452) — отказываемся от черновика, введённое в форму остаётся
+        offer = self.page.locator("[data-form-draft-offer]")
+        if offer.count():
+            offer.first.get_by_role("button", name="Удалить").click()
+            expect(offer).to_have_count(0)
         with self.page.expect_response(lambda r: r.url.endswith(SAVE) and r.request.method == "PUT") as resp:
             self.save.click()
         return resp.value

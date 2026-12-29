@@ -418,5 +418,8 @@ def test_onboarding_checklist_follows_tasks(tasks: Page):
     done = {i["key"]: i["done"] for i in api_get(tasks, f"{API}onboarding/checklist").json()["items"]}
     assert done["first_task"] and done["due"] and done["done"], done
     region = tasks.get_by_role("region", name="С чего начать")
+    if all(done.values()):  # с 12.2026 выполненный целиком блок пропадает со страницы
+        expect(region).to_have_count(0)
+        return
     for point in ("Поставьте первую задачу", "Поставьте срок", "Закройте задачу"):
         expect(region.get_by_role("link", name=re.compile(rf"^Сделано {point}")), point).to_be_visible()
